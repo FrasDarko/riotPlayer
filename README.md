@@ -34,9 +34,23 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
   - Tools (1-5): Rectangle (drag), Polygon (click the corners; click the first, double-click or Enter to close),
     Freehand (draw an outline), Erase (click an obstacle), Place player (click).
   - Undo (Ctrl+Z), the default course, the test level, a flat floor, export / import JSON. The course is kept in the browser.
-  - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause; "old climb" brings back
-    the climb before its rebuild, to compare.
-  - Physics: every movement parameter as a slider (speeds, accelerations, gravity, jump, release cut, double jump, fall
+  - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause.
+  - Speed curve: the ground speed over time for run and walk - speed-up `v = V·A(t/Ta)`, cruise `V`, stop
+    `v = v₀·D(t/Td)`, A and D cubic Béziers (default: the sprint start's exponential). Drag the square points for Ta,
+    Td and the speed, the round ones for the shape; presets Linear / Exp 2-8 / S; the red dot is the player live
+    (`src/speedCurve.js`).
+  - Jump curve: the height over time for the jump and the double jump - rise `h = H·U(t/Tu)`, fall `h = H'·F(t/Tf')`
+    back to the take-off's height, then gravity (default: the parabola, the old ballistic jump). Let go early: the rest
+    of the rise shrinks (time × "Release keeps", height × its square) - the dashed curve is the tap jump. Presets
+    Parabola / Hang / Snappy / Linear (`src/jumpCurve.js`; the shared editor and Béziers: `src/curve.js`).
+  - Climb rhythm: the limbs' clock runs in time (a cycle of two steps in Tc) and the body's speed follows it - a push
+    per step `v = V̄·(m + (1−m)·b(τ)/b̄)`, b a von Mises pulse, mean exactly V̄. Drag the average (V̄), the cycle's end
+    (Tc), the peak (when in the step, how sharp), the trough (the speed between pushes) and the swing's start in the
+    lanes (the stance share); the lanes show when the feet and the bat swing. Presets Relaxed (the default: 1 m/s,
+    two 50 cm steps a second) / Bound / Smooth / Rest step / Even (`src/climbRhythm.js`). The whole body climbs with it:
+    the trunk pumps with each push, shifts over the standing foot and turns with the legs and the reaching bat hand; the
+    bottle arm hangs with the forearm forward and swings and reaches out for balance (`SLOPE.body`, `SLOPE.bottle`).
+  - Physics: every movement parameter as a slider (speeds, accelerations, gravity for falls, release cut, fall
     speed, step-up, coyote time, jump buffer, the drop a roll starts from, wall slide speed, wall jump out / up, the
     input lock after a wall jump, climbing speed, the climbable angles) with the resulting jump heights and landing
     drops; kept in the browser.

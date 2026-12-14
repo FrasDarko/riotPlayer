@@ -407,7 +407,7 @@ motion and its fluidity are the measure; and first: why does everything work so 
   thousand (was 2.8 / 44.7), the Test level's walk-climb 1.2 / 4.5 (was 6.9 / 44), run-climb 1.9 / 11 (was 5.1 / 49);
   walking 0.5 / 4.7 (was 0.6 / 9.8). At 1/10 the box's straight-line interpolation between physics steps multiplies
   every kink of its path five-fold.
-- Self test 57/58 (the old gait sole at 3.5 m/s). The old climb stays behind the page's "old climb" switch.
+- Self test 57/58 (the old gait sole at 3.5 m/s). The old climb (`climb`, `climbStart`, `CLIMB`) was removed later the same day: `slope` replaces it.
 - Open: one jerk at the top of the Test level's 60 deg slope (a swing sliding up the face, 1/4: 11 thousand); running
   into a slope the physics cuts the speed in one step (240 -> 116 u/s) and the gait's setup with it (1/4: ~11
   thousand); the stop into the idle and landings at 1/10; the climb's exit blends the legs for 0.2 s, the planted foot

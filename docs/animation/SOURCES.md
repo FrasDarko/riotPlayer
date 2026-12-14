@@ -144,12 +144,23 @@ the slide down a slope and the roll's keys past the feet phase have no source [D
 
 ## Slope (the climb), phase 3: `src/actor/motion.js` (`SLOPE`, `slope`, `slopeStart`) - in development
 
-One generator for any steep slope, every value a smooth function of the slope's angle (the old `climb` stays behind the
-"old climb" switch for comparison). The body rides on the surface smoothed by a Gaussian; the feet are planted in the
+One generator for any steep slope, every value a smooth function of the slope's angle (it replaced the first `climb`, a
+lattice of holds, removed 2026-12-14). The body rides on the surface smoothed by a Gaussian; the feet are planted in the
 world and swung to predicted holds; the right hand stabs the bat's knob into the slope as a dagger, the left carries
 the bottle. Most numbers are our own [D]; the sources give the shapes and the rules below. Measured (rate harness,
 world joint accelerations): the climb's largest at 1x 1.2-1.9 thousand m/s^2, at 1/4 4.4-11 thousand (one event at the
 top of the Test level's 60 deg slope).
+With the playground's climb rhythm (`src/climbRhythm.js`, 2026-12-14) the phase runs on in time and the body's speed
+follows it (a push per step); the generator then takes the phase, the cycle's length and the body's distance ahead from
+the physics (`cyc`) instead of following the distance.
+The whole body (`SLOPE.body`, 2026-12-14, the user: a relaxed climb, the trunk moving): the trunk pumps once a step with
+the rhythm's push (flexed over the foot that touched down, upright in the push), the weight goes over the standing foot
+(the pelvis drops on the swing side, the spine bends to the standing foot, the pelvis moves over it), the pelvis turns
+with the legs and the chest against it and toward the reaching bat hand, the neck and head take most of it back (the
+gaze up the slope) - the patterns of walking and stair ascent, all amplitudes [D]. The bottle arm (`SLOPE.bottle`)
+hangs from the shoulder with the forearm forward (the elbow down, not back), swings with the right leg (contralateral,
+as in walking), goes out and up as the holds get fewer and against the trunk's side bend, and follows its place through
+an underdamped spring (2.6 Hz, 0.55) - all [D].
 
 | Source | Used for | Where |
 |---|---|---|
@@ -157,6 +168,9 @@ top of the Test level's 60 deg slope).
 | Mountaineers / AAC snow climbing course material | Crampon technique by steepness: flat-footing (the whole sole on the slope) up to ~40-45 deg, front pointing (the shoe's front on the slope, the sole level) above -> the foot's pitch goes from flat to level between 40 and 55 deg [W, course material; D] | `SLOPE.pitch`, `target` |
 | Seifert et al. 2014 | Ice climbing (7 experts, 7 beginners, 30 m icefall): tools and crampons placed in alternating upper/lower-limb patterns, experts varying them with the ice [M] -> one fixed pattern here: the stabbing hand moves with the opposite foot, a little ahead [D] | the hand's phase (`handLead`) |
 | MacLellan et al. 2012 | Adults crawling on hands and feet at several speeds and inclines: interlimb coordination like other quadrupeds' [M, abstract] -> the right hand paired with the left foot [D] | the diagonal hand-foot pairing |
+| Cavagna, Thys & Zamboni 1976 | Running: the forward speed falls after the touchdown and is won back in the push, fastest near the toe-off [M, general knowledge of the paper] -> the climb rhythm's default push through the stance, slowest at the touchdown | `src/climbRhythm.js` |
+| McFadyen & Winter 1988 | Stair ascent: weight acceptance, then the pull-up in early single support raises the body [M, general knowledge of the paper] -> where to put the push when both feet are down part of the step | `src/climbRhythm.js` |
+| von Mises distribution (the circular normal) | A smooth periodic pulse with one sharpness parameter and a closed-form mean (e^-k I0(k)) -> the push's shape, normalized so the average speed is exact | `src/climbRhythm.js` |
 | Nicholas (soft IK) | Soft reach: a target nearer the leg's length than 6 cm comes in exponentially, so the knee straightens without a snap; we also apply it inside, to the knee's flexion limit (138 of 142 deg) [W, practitioner; D] | `softReach` |
 | (method) | Critically damped springs for every target that can jump (the predicted hold's x, height and pitch, the arm's weight `kArm`, the pelvis lift); the swing waits where the hip cannot flex further (held in the world, let go by a spring); the knee's pole square to the hip-ankle line, kept from the last frame where the leg is folded; the swing leg's hip and knee approach their limits softly; the arms blended in joint angles (two rotations ~180 deg apart left the joint's range half way, and the range's clamp jumped); the bottle arm blended in place (wrist, elbow side) before its IK [D] | `slope` |
 

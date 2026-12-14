@@ -57,10 +57,21 @@
       <button data-rate="1" class="on">1×</button><button data-rate="0.25">¼×</button><button data-rate="0.1">1/10×</button>
       <button id="follow">Follow player</button>
       <label><input type="checkbox" id="box"> collision box</label>
-      <label title="the climb before its rebuild (2026-12-14), to compare"><input type="checkbox" id="oldClimb"> old climb</label>
     </div>
   </div>
-  <details class="card" id="physCard" open>
+  <details class="card" id="speedCard" open>
+    <summary><h3 style="display:inline">Speed curve</h3></summary>
+    <div id="speedCurve"></div>
+  </details>
+  <details class="card" id="jumpCard" open>
+    <summary><h3 style="display:inline">Jump curve</h3></summary>
+    <div id="jumpCurve"></div>
+  </details>
+  <details class="card" id="climbCard" open>
+    <summary><h3 style="display:inline">Climb rhythm</h3></summary>
+    <div id="climbRhythm"></div>
+  </details>
+  <details class="card" id="physCard">
     <summary><h3 style="display:inline">Physics</h3></summary>
     <div id="phys"></div>
     <div class="row help" id="physInfo"></div>
@@ -84,6 +95,10 @@
 <script src="src/actor/style.js"></script>
 <script src="src/actor/project.js"></script>
 <script src="src/render/actor.js"></script>
+<script src="src/curve.js"></script>
+<script src="src/speedCurve.js"></script>
+<script src="src/jumpCurve.js"></script>
+<script src="src/climbRhythm.js"></script>
 <script src="src/playground.js"></script>
 </body>
 </html>

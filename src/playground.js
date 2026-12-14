@@ -150,7 +150,7 @@
     // steep ground: climbMin..climbMax deg is climbed on all fours at `climb` along the slope, up only (pressing toward
     // it; let go: she holds on); running into it the speed along the slope comes down to it at climbDecel - the
     // momentum carries her up. Steeper is a wall (no step-up into it)
-    climb: 112, climbDecel: 700, climbMin: 40, climbMax: 70,
+    climb: 25, climbDecel: 700, climbMin: 40, climbMax: 70,   // (climb: 1 m/s, relaxed - the user, 2026-12-14; was 4.5)
     // SLIDING DOWN steep ground (the user, 2026-12-14: the inertia carries her down a big slope - on her heels, the
     // arms out for balance, or a roll when fast): ground of slideMin deg or more under and ahead of the box, moving down
     // it or not pressing up it. Her horizontal speed is kept (the user, 2026-12-14: the inertia keeps it going down a
@@ -177,7 +177,7 @@
     x = clamp(x, PL.w / 2, W - PL.w / 2);
     let yy = clamp(y, PL.h + 1, H - 1);
     while (yy > PL.h + 1 && hit(x, yy)) yy--;
-    player = Object.assign(player || {}, { x, y: yy, vx: 0, vy: 0, onGround: false, jumps: 1, coyote: 0, buf: 0, face: player ? player.face : 1,
+    player = Object.assign(player || {}, { x, y: yy, vx: 0, vy: 0, jc: null, cbase: null, cphi: 0, pcphi: 0, onGround: false, jumps: 1, coyote: 0, buf: 0, face: player ? player.face : 1,
       wall: 0, wallSide: 0, wallCoy: 0, sliding: false, lock: 0, wallJumps: player ? player.wallJumps || 0 : 0, climb: null, steepWall: false, slide: null });
     settleP(player);
   }
@@ -218,7 +218,7 @@
     return (a != null && a >= PL.climbMin) || (b != null && b >= PL.climbMin);
   }
   // the slope's top at her hands: the ground 8 to 14 units ahead (32-56 cm, where the hands reach) no longer steep - the
-  // hands are over the top, she goes on up on her feet alone (M.climb's `top`; the user, 2026-12-14: she does not leave
+  // hands are over the top, she goes on up on her feet alone (M.slope's `top`; the user, 2026-12-14: she does not leave
   // the slope on all fours)
   function climbTop(p) {
     const s = p.climb.side, a = rise(p.x + 8 * s, p.x + 14 * s, p.y);
@@ -254,6 +254,7 @@
     const wasClimb = p.climb, wasSlide = p.slide, y0 = p.y;
     p.climb = climbOf(p, inp);
     p.slide = p.climb ? null : slideOf(p, inp);
+    if (!p.climb) p.cbase = null;
     if (p.slide && p.lock <= 0) {
       // (along the slope: the speed it came with - on the flat, all of it along)
       const a = p.slide.ang * Math.PI / 180, cs = Math.cos(a), sd = p.slide.side;
@@ -264,18 +265,24 @@
       p.slide.along = along;
       p.vx = sd * along * cs;
     } else if (p.climb && p.lock <= 0) {
-      // (along the slope: the speed it came with - on the flat, all of it along - down to `climb` at climbDecel, up to
-      // it at accG; let go, she stops)
+      // (the base speed along the slope: the speed it came with - on the flat, all of it along - down to `climb` at
+      // climbDecel, up to it at accG; let go, she stops. The body moves at the base x the limbs' rhythm at the cycle's
+      // phase p.cphi, which runs on in time at the cycle's frequency - ClimbRhythm, the "Climb rhythm" card)
       const cs = Math.cos(p.climb.ang * Math.PI / 180), sd = p.climb.side;
-      let along = Math.max(0, p.vx * sd) / (wasClimb ? cs : 1);
+      if (!wasClimb || p.cbase == null) { p.cbase = Math.max(0, p.vx * sd); if (p.cphi == null) p.cphi = 0; }
+      let base = p.cbase;
       const tgt = inp === sd ? PL.climb : 0;
-      along = along > tgt ? Math.max(tgt, along - (inp === sd ? PL.climbDecel : PL.accG) * dt) : Math.min(tgt, along + PL.accG * dt);
-      p.vx = sd * along * cs;
+      base = base > tgt ? Math.max(tgt, base - (inp === sd ? PL.climbDecel : PL.accG) * dt) : Math.min(tgt, base + PL.accG * dt);
+      p.cbase = base;
+      p.cphi += ClimbRhythm.cycle(base / 25, PL.climb / 25).f * dt;
+      p.vx = sd * base * ClimbRhythm.r(p.cphi) * cs;
     } else {
       const target = inp * (keys.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
       // (flying off a slope: nothing pressed or pressing on, the speed it had is kept - the inertia)
       const keep = p.slopeAir && !p.onGround && inp * p.vx >= 0 && Math.abs(p.vx) >= Math.abs(target);
-      if (p.lock <= 0 && !keep) p.vx = p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
+      // (on the ground: the speed curves - SpeedCurve, edited in the "Speed curve" card; in the air: constant accA)
+      if (p.lock <= 0 && !keep) p.vx = p.onGround ? SpeedCurve.step(p.vx, target, dt, { run: PL.run, walk: PL.walk }, keys.walk)
+        : p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
     }
     p.coyote = p.onGround ? PL.coyote : Math.max(0, p.coyote - dt);
     p.buf = Math.max(0, p.buf - dt);
@@ -283,16 +290,21 @@
     p.wall = p.onGround ? 0 : wallAt(p, dir || p.face) ? (dir || p.face) : wallAt(p, -(dir || p.face)) ? -(dir || p.face) : 0;
     if (p.wall) { p.wallSide = p.wall; p.wallCoy = PL.wallCoyote; } else p.wallCoy = Math.max(0, p.wallCoy - dt);
     if (p.buf > 0) {
-      if (p.onGround || p.coyote > 0) { p.vy = -PL.jump; p.jumps = 1; p.buf = 0; p.coyote = 0; p.onGround = false; }
+      if (p.onGround || p.coyote > 0) { p.jc = JumpCurve.start('jump'); p.vy = 0; p.jumps = 1; p.buf = 0; p.coyote = 0; p.onGround = false; }
       else if (p.wallCoy > 0) {
-        p.vx = -p.wallSide * PL.wallJumpX; p.vy = -PL.wallJumpY; p.face = -p.wallSide; p.lock = PL.wallLock;
+        p.vx = -p.wallSide * PL.wallJumpX; p.vy = -PL.wallJumpY; p.face = -p.wallSide; p.lock = PL.wallLock; p.jc = null;
         p.jumps = 1; p.buf = 0; p.wallCoy = 0; p.wall = 0; p.wallJumps++;
       }
-      else if (p.jumps < 2) { p.vy = -PL.jump2; p.jumps = 2; p.buf = 0; }
+      else if (p.jumps < 2) { p.jc = JumpCurve.start('double'); p.vy = 0; p.jumps = 2; p.buf = 0; }
     }
-    if (!keys.jump && p.vy < -PL.jump * PL.cut) p.vy = -PL.jump * PL.cut;   // released early: a lower jump
-    p.vy = Math.min(PL.maxFall, p.vy + PL.grav * dt);
+    // the jump and the double jump follow their height curves (JumpCurve, the "Jump curve" card) down to the take-off's
+    // height, gravity after; released early, the rest of the rise shrinks (a lower jump). (A wall jump: ballistic.)
+    if (!keys.jump) { if (p.jc) JumpCurve.release(p.jc, PL.cut); else if (p.vy < -PL.jump * PL.cut) p.vy = -PL.jump * PL.cut; }
+    const jv = p.jc ? JumpCurve.vy(p.jc, dt) : null;
+    if (jv == null) p.jc = null;
+    p.vy = jv != null ? jv : Math.min(PL.maxFall, p.vy + PL.grav * dt);
     p.sliding = !!p.wall && dir === p.wall && p.vy > 0;
+    if (p.sliding) p.jc = null;
     if (p.sliding && p.vy > PL.wallSlide) p.vy = Math.max(PL.wallSlide, p.vy - (PL.wallFric + PL.grav) * dt);
     let dx = p.vx * dt;
     while (Math.abs(dx) > 1e-6) {
@@ -311,7 +323,7 @@
     while (Math.abs(dy) > 1e-6) {
       const s = Math.sign(dy) * Math.min(1, Math.abs(dy));
       if (!hit(p.x, p.y + s)) p.y += s;
-      else { if (s > 0) { p.onGround = true; p.jumps = 0; } p.vy = 0; break; }
+      else { if (s > 0) { p.onGround = true; p.jumps = 0; } else if (p.jc) JumpCurve.bump(p.jc); p.vy = 0; break; }
       dy -= s;
     }
     if (was && !p.onGround && p.vy >= 0) {
@@ -324,7 +336,7 @@
       if (dv > 0 && dv * dv / (2 * PL.grav) >= PL.leaveH) { p.vy = p.vyG || 0; p.slopeAir = true; p.slopeOff = true; }
       else for (let k = 1; k <= PL.step; k++) if (hit(p.x, p.y + k)) { p.y += k - 1; p.onGround = true; p.vy = 0; p.jumps = 0; break; }
     }
-    if (p.onGround) p.slopeAir = false;
+    if (p.onGround) { p.slopeAir = false; p.jc = null; }
     // (the speed she goes down with on the ground, smoothed over ~0.03 s - the steps come in whole units)
     p.vyG = p.onGround && was ? (p.vyG || 0) + (Math.max(0, (p.y - y0) / dt) - (p.vyG || 0)) * (1 - Math.exp(-dt / 0.03)) : 0;
     p.x = clamp(p.x, PL.w / 2, W - PL.w / 2);
@@ -337,6 +349,13 @@
   const PROJ = { px: 0, py: 0.4 };
   const LEGS = [].concat(...['R', 'L'].map(s => ['thigh_', 'shank_', 'foot_', 'toes_'].map(b => b + s)));
   const UPPER = ['spine1', 'spine2', 'spine3', 'neck', 'head'].concat(...['R', 'L'].map(s => ['clavicle_', 'upperarm_', 'forearm_', 'hand_'].map(b => b + s)));
+  // the climb's cycle for M.slope (its `cyc`): the physics' phase (as drawn), the cycle's length and frequency at the base
+  // speed, the stance share, the body's distance share ahead (ClimbRhythm) - null off the physics' climb
+  function climbCyc(p) {
+    if (!p.climb || p.cbase == null) return null;
+    const cy = ClimbRhythm.cycle(p.cbase / 25, PL.climb / 25), phi = p.rcphi != null ? p.rcphi : p.cphi;
+    return { phi: phi - Math.floor(phi), Lc: cy.Lc, f: cy.f, v: p.cbase / 25, duty: ClimbRhythm.params.duty, ahead: ClimbRhythm.ahead, phaseAt: ClimbRhythm.phaseAt, push: ClimbRhythm.push };
+  }
   function animate(dt) {   // dt: simulated seconds since the last frame
     const p = player, x = p.rx, y = p.ry, vxA = p.rvx != null ? p.rvx : p.vx, vyA = p.rvy != null ? p.rvy : p.vy;
     const R = Rock.actor.rig, M = Rock.actor.motion, rig = ACT.rig || (ACT.rig = R.build(R.DEFAULT));
@@ -485,17 +504,16 @@
       else if (ACT.air.kind === 'fall' && p.vy < -60) M.airDouble(ACT.air, false);
       ACT.jumps = p.jumps;
     }
-    // THE CLIMB: on steep ground (the physics' p.climb) on all fours - from any generator on the ground (M.climb leans
+    // THE CLIMB: on steep ground (the physics' p.climb) - M.slope, from any generator on the ground (it leans
     // into it from the last pose) once the slope is at her feet - on her feet alone once her hands are over its top
     // (climbTop) -; off it at its top or pressing down it
     // into the gait (from the climb's feet) or the idle (the feet stepping to their standing places); a jump: the air's
     // take-off below
     if (p.climb && p.onGround && climbAtFeet(p) && ACT.mode !== 'climb' && ACT.mode !== 'roll' && ACT.mode !== 'air' && ACT.mode !== 'wall') {
       // (the climb goes on from the last pose itself: the trunk, the pelvis and the limbs over its first steps)
-      // (the new slope generator - M.slope - unless the page asks for the old climb: ACT.oldClimb)
-      if (ACT.oldClimb) M.climbStart(rig, ACT.climb, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, cheat: ACT.cheat });
-      else M.slopeStart(rig, ACT.climb, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, prev2: ACT.prev2, gait: ACT.mode === 'gait' ? ACT.gait : null, v: Math.abs(p.vx) / 25, cheat: ACT.cheat });
-      ACT.climbOld = !!ACT.oldClimb;
+      M.slopeStart(rig, ACT.climb, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, prev2: ACT.prev2, gait: ACT.mode === 'gait' ? ACT.gait : null, v: Math.abs(p.vx) / 25, cheat: ACT.cheat });
+      // (the limbs' rhythm goes on from the gait's phase: the physics' clock takes it over)
+      p.cphi = p.pcphi = p.rcphi = ACT.climb.phi || 0;
       ACT.ubBlend = null;
       ACT.mode = 'climb'; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false; ACT.anchors = null; ACT.settle = null;
     } else if (ACT.mode === 'climb' && p.onGround && !p.climb && ACT.climb.feet) {
@@ -546,7 +564,7 @@
       pose = M.wall(rig, ACT.wall, { x, y, side, surf, edge, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, proj: PROJ });
       ACT.vyAir = p.vy;
     } else if (ACT.mode === 'climb') {
-      pose = (ACT.climbOld ? M.climb : M.slope)(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => (ACT.climbOld ? surfaceAt : surfaceSmooth)(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p),
+      pose = M.slope(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => surfaceSmooth(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p), cyc: climbCyc(p),
         cheat: ACT.cheat, base: stand, proj: PROJ });
       ACT.lastFeet = ACT.climb.feet;
     } else if (ACT.mode === 'slide') {
@@ -561,7 +579,7 @@
       pose = M.roll(rig, ACT.roll, { x, y, vx: vxA, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: gr, air: !p.onGround });
       ACT.lastFeet = ACT.roll.feet;
     } else if (ACT.mode === 'air') {
-      pose = M.air(rig, ACT.air, { x, y, vx: vxA, vy: vyA, g: PL.grav, maxFall: PL.maxFall, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, hw: PL.w / 2 - 1 });
+      pose = M.air(rig, ACT.air, { x, y, vx: vxA, vy: vyA, g: PL.grav, maxFall: PL.maxFall, vyPath: p.jc ? () => JumpCurve.predictor(p.jc) : null, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, hw: PL.w / 2 - 1 });
       ACT.vyAir = p.vy;
     } else if (ACT.mode === 'gait') {
       if (ACT.carry) { ACT.carry.t += dt; if (ACT.carry.t > 0.8) ACT.carry = null; }
@@ -721,7 +739,6 @@
   // ------------------------------------------------------------ buttons
   $('#undo').onclick = () => { if (history.length) { polys = JSON.parse(history.pop()); rasterise(); save(); } };
   $('#reset').onclick = () => change(defaultCourse());
-  if ($('#oldClimb')) $('#oldClimb').onchange = e => { ACT.oldClimb = e.target.checked; };
   if ($('#level')) $('#level').onclick = () => { change(testLevel()); spawn(); cam.follow = true; };
   $('#clear').onclick = () => change([[[0, FLOOR], [W, FLOOR], [W, H], [0, H]]]);
   $('#export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(polys)], { type: 'application/json' })); a.download = 'course.json'; a.click(); };
@@ -733,35 +750,32 @@
   let paused = false;
   $('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused ? 'Play' : 'Pause'; };
   // the movement parameters as sliders, in metres and seconds (1 u = 4 cm: 25 u per m); kept in this browser
-  const PHYS_STORE = 'playerAnim.physics.v2', PL0 = Object.assign({}, PL), M_ = 25;
+  const PHYS_STORE = 'playerAnim.physics.v3', PL0 = Object.assign({}, PL), M_ = 25;
   const PHYS = [
     ['run', 'Run speed', 1, 12, 0.1, M_, 'm/s'], ['walk', 'Walk (Shift)', 0.3, 3, 0.05, M_, 'm/s'],
-    ['accG', 'Accel. ground', 5, 150, 1, M_, 'm/s²'], ['accA', 'Accel. air', 5, 150, 1, M_, 'm/s²'],
-    ['grav', 'Gravity', 5, 150, 0.5, M_, 'm/s²'], ['jump', 'Jump speed', 2, 45, 0.1, M_, 'm/s'],
-    ['cut', 'Release keeps', 0.1, 1, 0.01, 1, '× v'], ['jump2', 'Double jump', 0, 45, 0.1, M_, 'm/s'],
+    ['accG', 'Accel. slopes', 5, 150, 1, M_, 'm/s²'], ['accA', 'Accel. air', 5, 150, 1, M_, 'm/s²'],
+    ['grav', 'Gravity (falls)', 5, 150, 0.5, M_, 'm/s²'], ['cut', 'Release keeps', 0.1, 1, 0.01, 1, '× v'],
     ['maxFall', 'Max fall speed', 5, 80, 0.5, M_, 'm/s'], ['step', 'Step-up', 0, 30, 1, 0.25, 'cm'],
     ['coyote', 'Coyote time', 0, 0.3, 0.01, 1, 's'], ['buffer', 'Jump buffer', 0, 0.3, 0.01, 1, 's'],
     ['wallSlide', 'Wall slide', 0.5, 15, 0.1, M_, 'm/s'], ['wallJumpX', 'Wall jump out', 2, 20, 0.1, M_, 'm/s'],
     ['wallJumpY', 'Wall jump up', 2, 45, 0.1, M_, 'm/s'], ['wallLock', 'Wall jump lock', 0, 0.4, 0.01, 1, 's'],
-    ['rollH', 'Roll from drop', 0.2, 2, 0.05, 1, 'm'], ['climb', 'Climb speed', 0.5, 9, 0.1, M_, 'm/s'], ['climbDecel', 'Climb slow-down', 5, 100, 1, M_, 'm/s²'],
+    ['rollH', 'Roll from drop', 0.2, 2, 0.05, 1, 'm'], ['climb', 'Climb speed (avg)', 0.5, 9, 0.1, M_, 'm/s'], ['climbDecel', 'Climb slow-down', 5, 100, 1, M_, 'm/s²'],
     ['climbMin', 'Climb from', 20, 60, 1, 1, '°'], ['climbMax', 'Climb up to', 50, 85, 1, 1, '°'],
     ['slideMin', 'Slide from', 20, 70, 1, 1, '°'], ['slideMax', 'Slide speed', 1, 12, 0.1, M_, 'm/s'], ['slideRoll', 'Roll on down from', 1, 15, 0.1, M_, 'm/s'], ['leaveH', 'Leave slope from', 0, 40, 1, 0.25, 'cm']];
-  // (v2: the climbing speed changed meaning - saved v1 values are kept except the climb's)
+  // (v2: the climbing speed changed meaning; v3: the relaxed climb - saved older values are kept except the climb's)
   try { let sv = JSON.parse(localStorage.getItem(PHYS_STORE));
-    if (!sv) { sv = JSON.parse(localStorage.getItem('playerAnim.physics.v1')); if (sv) delete sv.climb; }
+    if (!sv) { sv = JSON.parse(localStorage.getItem('playerAnim.physics.v2')) || JSON.parse(localStorage.getItem('playerAnim.physics.v1')); if (sv) delete sv.climb; }
     if (sv) for (const [k] of PHYS) if (typeof sv[k] === 'number') PL[k] = sv[k]; } catch (e) { /* none */ }
   const fmt = (v, st) => v.toFixed(st >= 1 ? 0 : st >= 0.1 ? 1 : 2);
   function physInfo() {
-    const g = PL.grav / M_, v = PL.jump / M_, vc = v * Math.min(1, PL.cut), v2 = PL.jump2 / M_;
-    const hHold = v * v / 2 / g, hTap = vc * vc / 2 / g, tUp = v / g;
-    // (a landing's equivalent drop: the real height with the same fall time, M.landing - from the apex of a held jump,
-    // and of a double jump at that apex, on flat ground)
-    const hEq = hFall => { const vl = Math.min(PL.maxFall / M_, Math.sqrt(2 * g * hFall)); return 4.905 * (vl / g) * (vl / g); };
-    const eJ = hEq(hHold), eD = hEq(hHold + v2 * v2 / 2 / g), mark = e => e >= PL.rollH ? ' (roll)' : '';
-    $('#physInfo').innerHTML = 'Jump: tap ' + hTap.toFixed(2) + ' m … hold ' + hHold.toFixed(2) + ' m (apex ' + tUp.toFixed(2) + ' s)' +
-      (v2 > 0 ? ', double +' + (v2 * v2 / 2 / g).toFixed(2) + ' m' : '') + '<br>gravity ' + (g / 9.81).toFixed(1) + ' g; a real jump to ' + hHold.toFixed(2) +
-      ' m would take ' + Math.sqrt(2 * hHold / 9.81).toFixed(2) + ' s up<br>landing like a real drop of ' + eJ.toFixed(2) + ' m' + mark(eJ) +
-      (v2 > 0 ? ', after a double jump ' + eD.toFixed(2) + ' m' + mark(eD) : '') + '; rolls at ≥ ' + Rock.actor.motion.ROLL.v + ' m/s';
+    // (the jumps by their curves - JumpCurve; a landing's equivalent drop: the real height with the same fall time under
+    // the physics' gravity, M.landing - of a held jump, and of a double jump at its apex, on flat ground)
+    const g = PL.grav / M_, J = JumpCurve, hold = J.simulate('jump', null), tap = J.simulate('jump', 0, PL.cut), dbl = J.simulate('double', null);
+    const hEq = vl => { vl = Math.min(PL.maxFall / M_, vl); return 4.905 * (vl / g) * (vl / g); };
+    const eJ = hEq(hold.vLand), eD = hEq(Math.sqrt(dbl.vLand * dbl.vLand + 2 * g * hold.apex)), mark = e => e >= PL.rollH ? ' (roll)' : '';
+    $('#physInfo').innerHTML = 'Jump: tap ' + tap.apex.toFixed(2) + ' m … hold ' + hold.apex.toFixed(2) + ' m, double +' + dbl.apex.toFixed(2) + ' m' +
+      '<br>landing like a real drop of ' + eJ.toFixed(2) + ' m' + mark(eJ) + ', after a double jump ' + eD.toFixed(2) + ' m' + mark(eD) +
+      '; rolls at ≥ ' + Rock.actor.motion.ROLL.v + ' m/s';
   }
   function physUI() {
     const box = $('#phys'); box.innerHTML = '';
@@ -771,13 +785,25 @@
       const inp = row.children[1], out = row.children[2];
       const show = () => { out.textContent = fmt(PL[k] / sc, st) + ' ' + unit; };
       inp.value = PL[k] / sc; show();
-      inp.oninput = () => { PL[k] = +inp.value * sc; show(); physInfo(); try { localStorage.setItem(PHYS_STORE, JSON.stringify(PL)); } catch (e) { /* private mode */ } };
+      inp.oninput = () => { PL[k] = +inp.value * sc; show(); physInfo(); if (speedEd) { speedEd.refresh(); jumpEd.refresh(); climbEd.refresh(); } try { localStorage.setItem(PHYS_STORE, JSON.stringify(PL)); } catch (e) { /* private mode */ } };
       box.appendChild(row);
     }
     physInfo();
   }
-  $('#physReset').onclick = () => { Object.assign(PL, PL0); try { localStorage.removeItem(PHYS_STORE); } catch (e) { /* */ } physUI(); };
+  $('#physReset').onclick = () => { Object.assign(PL, PL0); try { localStorage.removeItem(PHYS_STORE); } catch (e) { /* */ } physUI(); if (speedEd) { speedEd.refresh(); jumpEd.refresh(); climbEd.refresh(); } };
+  let speedEd = null, jumpEd = null, climbEd = null;
   physUI();
+  // the speed curves' editor: dragging the speed point sets the run / walk speed (the sliders follow)
+  speedEd = SpeedCurve.editor($('#speedCurve'), g => PL[g] / M_, (g, v) => {
+    PL[g] = v * M_; try { localStorage.setItem(PHYS_STORE, JSON.stringify(PL)); } catch (e) { /* private mode */ }
+    physUI(); });
+  // the jump curves' editor (the tap jump with the release's cut; the physics card's numbers follow)
+  jumpEd = JumpCurve.editor($('#jumpCurve'), () => PL.cut, () => player && player.jc, physInfo);
+  // the climb's rhythm: dragging the average sets the climbing speed (the slider follows); the player's phase and speed live
+  climbEd = ClimbRhythm.editor($('#climbRhythm'), () => PL.climb / M_, v => {
+    PL.climb = v * M_; try { localStorage.setItem(PHYS_STORE, JSON.stringify(PL)); } catch (e) { /* private mode */ }
+    physUI(); }, () => player && player.climb && player.cbase != null ? { phi: player.rcphi, v: Math.abs(player.vx) / Math.cos(player.climb.ang * Math.PI / 180) / M_ } : null,
+    Rock.actor.motion.SLOPE.handLead);
   $('#sty').oninput = e => { ACT.styleLevel = +e.target.value; $('#styOut').textContent = (+e.target.value).toFixed(2); };
 
   // ------------------------------------------------------------ keyboard
@@ -810,9 +836,10 @@
     const real = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0); lastT = t;
     const dt = paused ? 0 : real * rate;
     acc += dt;
-    while (acc >= STEP) { player.px = player.x; player.py = player.y; player.pvx = player.vx; player.pvy = player.vy; step(STEP); acc -= STEP; }
+    while (acc >= STEP) { player.px = player.x; player.py = player.y; player.pvx = player.vx; player.pvy = player.vy; player.pcphi = player.cphi; step(STEP); acc -= STEP; }
     const a = acc / STEP;
     player.rx = player.px + (player.x - player.px) * a; player.ry = player.py + (player.y - player.py) * a;
+    player.rcphi = player.pcphi + (player.cphi - player.pcphi) * a;   // (the climb's phase too)
     // (the speed too, between the last two steps: slowed down a step comes every few frames, and the poses that follow
     // the speed - the stride, the lean, a stop - changed in those frames only)
     player.rvx = player.pvx != null ? player.pvx + (player.vx - player.pvx) * a : player.vx; player.rvy = player.pvy != null ? player.pvy + (player.vy - player.pvy) * a : player.vy;
@@ -820,6 +847,9 @@
     if (cam.follow) { const k = 1 - Math.exp(-7.7 * real); cam.x += (player.rx - vw / 2 - cam.x) * k; cam.y += (player.ry - PL.h / 2 - vh * 0.6 - cam.y) * k; }
     const proj = animate(dt);
     draw(proj);
+    if ($('#speedCard').open) speedEd.draw();
+    if ($('#jumpCard').open) jumpEd.draw();
+    if ($('#climbCard').open) climbEd.draw();
     requestAnimationFrame(frame);
   }
   function draw(proj) {
