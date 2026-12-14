@@ -175,3 +175,18 @@ on the test course (Physics card, kept in the browser).
 - Open: arms and the bat during a salto are posed, not planned against the body; landing on one foot from a run (now two
   feet, the swing leg goes on); a roll for big drops (h_eq > 0.75 m: a 9 g fall reaches it only from ~6 m); wall slide
   and wall jump (phase 4).
+
+**2026-12-14, evening: the roll.** A landing from h_eq >= 0.75 m (the Physics card's "Roll from drop") at >= 2 m/s
+forward is a roll (`roll`, `rollStart`, `ROLL` in `src/actor/motion.js`; `pose.tilt` in `rig.fk`): one forward turn
+about the centre of mass (kept over the box), the body placed with its lowest surface point on the ground (torso
+sections, head, limbs, soles as spheres), so it bears on the feet, the bat fist, the right shoulder (the body tilts up to
+1 rad about the direction of travel: the diagonal shoulder roll, as the hands hold the bat and the bottle), the back, the
+hips and the feet again. The feet stay pinned (IK, turning about the ball joint: the heel comes down, then rises past
+the ankle's limit) until the dive or a stretched leg, and are set down flat when they come round. The wrists and the
+forearm twist keep the bat and the bottle out of the ground (the least change, rate-limited). Duration 2.2 m of ground
+per roll within 0.55-0.85 s. Out of it: the gait from mid-stance (or the idle), the crouch rising in 0.35 s, the upper
+body and the swinging leg blended in 0.15 s; a jump out of it unwinds the turn and the tilt in 0.18 s (the air's entry
+blend now covers the trunk too). With the default physics a double jump's landing (0.94 m) rolls, a single jump (0.53 m)
+does not. Self test 45/47 (the roll at 3 / 6 / 9.6 m/s: <= 2.4 cm in the ground with the props, the head >= 2.4 cm
+clear, a pinned ball joint <= 0.5 cm; the two old running-toe dips). Open: a roll that keeps rolling at a stop
+(the box stops; the roll finishes in place); no roll kinematics past the feet phase exist (the keys are [D]).

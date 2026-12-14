@@ -256,9 +256,10 @@
       pre('spine2', dc); pre('spine3', dc);
       pre('neck', (ch.head || 0) - (ch.chest || 0));
     }
-    // (pose.spin: the whole body turned about its own lateral axis, radians, + = backward - a salto; the root is placed
-    // by the caller so that the centre of mass stays on its path)
-    const Rw = Q.mul(Q.mul(QW, Q.rotY(yaw * D2R)), pose.spin ? Q.rotZ(pose.spin) : Q.id()), root = pose.root || [0, 0, 0];
+    // (pose.spin: the whole body turned about its own lateral axis, radians, + = backward - a salto; pose.tilt: then
+    // about the direction she faces, radians, + = the right side down - a roll over one shoulder; the root is placed by
+    // the caller so that the centre of mass stays on its path)
+    const Rw = Q.mul(Q.mul(Q.mul(QW, Q.rotY(yaw * D2R)), pose.tilt ? Q.rotX(pose.tilt) : Q.id()), pose.spin ? Q.rotZ(pose.spin) : Q.id()), root = pose.root || [0, 0, 0];
     const out = new Array(n), by = {};
     for (const b of rig.bones) {
       let R, p;

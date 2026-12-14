@@ -82,7 +82,7 @@
 
   // ------------------------------------------------------------ player physics (as in the rock-terrain demo)
   const PL = { w: 18, h: 44, run: 240, walk: 35, accG: 2600, accA: 1500, grav: 2200, jump: 720, jump2: 640,
-    maxFall: 1100, step: 14, coyote: 0.09, buffer: 0.12, cut: 0.42 };
+    maxFall: 1100, step: 14, coyote: 0.09, buffer: 0.12, cut: 0.42, rollH: 0.75 };   // (rollH: the animation's, m - see M.ROLL)
   const STEP = 1 / 120;
   const keys = { left: false, right: false, jump: false, walk: false };
   let player = null;
@@ -142,15 +142,16 @@
   }
 
   // ------------------------------------------------------------ the animated player (as drawPlayer in the demo)
-  const ACT = { rig: null, state: {}, idle: {}, gait: {}, air: {}, style: {}, mode: 'idle', anchors: null, settle: null, yaw: 0, exertion: 0,
+  const ACT = { rig: null, state: {}, idle: {}, gait: {}, air: {}, roll: {}, style: {}, mode: 'idle', anchors: null, settle: null, yaw: 0, exertion: 0,
     cheat: { pelvis: 10, chest: 20, head: 25 }, styleLevel: 0.5, simT: 0 };
   const PROJ = { px: 0, py: 0.4 };
+  const UPPER = ['spine1', 'spine2', 'spine3', 'neck', 'head'].concat(...['R', 'L'].map(s => ['clavicle_', 'upperarm_', 'forearm_', 'hand_'].map(b => b + s)));
   function animate(dt) {   // dt: simulated seconds since the last frame
     const p = player, x = p.rx, y = p.ry;
     const R = Rock.actor.rig, M = Rock.actor.motion, rig = ACT.rig || (ACT.rig = R.build(R.DEFAULT)), target = p.face < 0 ? -180 : 0;
     ACT.simT += dt;
-    ACT.yaw += (target - ACT.yaw) * (1 - Math.exp(-dt / 0.05));
-    if (Math.abs(target - ACT.yaw) < 0.5) ACT.yaw = target;
+    // (not in a roll: it goes on the way it started)
+    if (ACT.mode !== 'roll') { ACT.yaw += (target - ACT.yaw) * (1 - Math.exp(-dt / 0.05)); if (Math.abs(target - ACT.yaw) < 0.5) ACT.yaw = target; }
     const sp = Math.abs(p.vx), rec = M.IDLE.recovery;
     ACT.exertion = sp > rec.runSpeed * PL.run ? Math.min(1, ACT.exertion + dt / rec.rise) : ACT.exertion * Math.exp(-dt / rec.tau);
     // the stop: the speed of the last ~0.15 s (the physics stops in ~0.1 s) sets the absorption (M.brakeAt), which
@@ -162,8 +163,9 @@
     if (ACT.brake) { ACT.brake.t += dt; ACT.brake.k = M.brakeAt(ACT.brake.t, ACT.brake.v); if (!ACT.brake.k) ACT.brake = null; }
     // the landing's absorption (M.landAt), on top of a stop's
     if (ACT.absorb) { ACT.absorb.t += dt; ACT.absorb.k = M.landAt(ACT.absorb.t, ACT.absorb.L); if (!ACT.absorb.k) ACT.absorb = null; }
-    const offs = [ACT.brake && ACT.brake.k, ACT.absorb && ACT.absorb.k].filter(Boolean);
-    const brake = offs.length ? offs.reduce((a, k) => ({ drop: a.drop + k.drop, back: a.back + k.back, lean: a.lean + k.lean }), { drop: 0, back: 0, lean: 0 }) : null;
+    const sumBrake = () => { const offs = [ACT.brake && ACT.brake.k, ACT.absorb && ACT.absorb.k].filter(Boolean);
+      return offs.length ? offs.reduce((a, k) => ({ drop: a.drop + k.drop, back: a.back + k.back, lean: a.lean + k.lean }), { drop: 0, back: 0, lean: 0 }) : null; };
+    let brake = sumBrake();
     const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake };
     const tplFeet = () => { const rt = R.fk(rig, R.ground(rig, { j: stand, yaw: ACT.yaw }, x, y, opts), opts), out = {};
       for (const s of ['R', 'L']) { const a = rt.by['shank_' + s].e, gs = [rt.points['heel_' + s][0], rt.points['ball_' + s][0]].map(px => groundAt(px, y)).filter(g => g != null);
@@ -193,10 +195,34 @@
       M.airStart(rig, ACT.air, { kind: p.vy < -60 ? 'jump' : 'fall', prevPose: ACT.lastPose, prevY: ACT.lastY, lead, run: Math.min(1, sp / 125) });
       ACT.mode = 'air'; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false; ACT.jumps = p.jumps;
     } else if (ACT.mode === 'air' && p.onGround) {
-      const L = M.landing(ACT.vyAir || 0, PL.grav, sp > 15 ? Math.min(1, sp / 125) : 0), feet = landedFeet();
-      ACT.absorb = { t: 0, L, k: M.landAt(0, L) };
-      if (sp > 15) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, feet, { pose: ACT.lastPose })); ACT.mode = 'gait'; }
-      else { ACT.mode = 'idle'; ACT.anchors = feet; ACT.settle = null; ACT.handover = true; }
+      const L = M.landing(ACT.vyAir || 0, PL.grav, sp > 15 ? Math.min(1, sp / 125) : 0);
+      // a big drop while moving forward: a roll (M.ROLL); else the legs absorb it
+      if (L.h >= PL.rollH && sp >= M.ROLL.v * 25 && p.vx * dirF > 0) {
+        M.rollStart(rig, ACT.roll, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY });
+        ACT.mode = 'roll'; ACT.absorb = null; ACT.carry = null;
+      } else {
+        const feet = landedFeet();
+        ACT.absorb = { t: 0, L, k: M.landAt(0, L) };
+        if (sp > 15) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, feet, { pose: ACT.lastPose })); ACT.mode = 'gait'; }
+        else { ACT.mode = 'idle'; ACT.anchors = feet; ACT.settle = null; ACT.handover = true; }
+      }
+    } else if (ACT.mode === 'roll' && ACT.roll.done) {
+      // out of the roll's crouch: its depth against the next generator's pelvis (the gait's, probed without offsets; the
+      // standing one for the idle) rises like a landing's recovery (M.landAt, 0.35 s), with its trunk lean; what is left
+      // goes as a hand-over; the upper body blends from the roll's in ACT.ubBlend's time
+      const rf = ACT.roll.feet, lr = ACT.lastPose.root, moving = sp > 15;
+      const nr = moving ? M.gaitStart(rig, ACT.gait, Object.assign({}, gin, { brake: null }), rf, { pose: ACT.lastPose, at: 0.5 }).root : R.ground(rig, { j: stand, yaw: ACT.yaw }, x, y, opts).root;
+      const exitL = { tp: 0, drop: Math.max(0, ((lr[1] - ACT.lastY) - (nr[1] - y)) / rig.S), back: -((lr[0] - ACT.lastX) - (nr[0] - x)) * dirF / rig.S,
+        lean: M.ROLL.keys[M.ROLL.keys.length - 1][2], knee: 0, rec: 0.35 };
+      ACT.absorb = { t: 0, L: exitL, k: M.landAt(0, exitL) };
+      gin.brake = brake = sumBrake();
+      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice() };
+      if (moving) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, rf, { pose: ACT.lastPose, at: 0.5 })); ACT.mode = 'gait';
+        // (and the leg the gait starts swinging: it is in the air, so it can blend without sliding)
+        for (const s of ['R', 'L']) if (!ACT.gait.feet[s].stance) ACT.ubBlend.ids.push('thigh_' + s, 'shank_' + s, 'foot_' + s, 'toes_' + s); }
+      else { const tf = tplFeet(), an = {};
+        for (const s of ['R', 'L']) { const g = groundAt(rf[s][0], y); an[s] = [rf[s][0], (g != null ? g : y) + tf[s][1] - (groundAt(tf[s][0], y) != null ? groundAt(tf[s][0], y) : y), rf[s][2]]; }
+        ACT.mode = 'idle'; ACT.anchors = an; ACT.settle = null; ACT.handover = true; }
     } else if (ACT.mode === 'air') {
       // a double jump (a salto); a jump in the coyote time after walking off a ledge (a take-off in the air)
       if (p.jumps === 2 && ACT.jumps !== 2) M.airDouble(ACT.air, true);
@@ -215,7 +241,10 @@
       ACT.mode = 'idle'; ACT.anchors = an; ACT.settle = se; ACT.handover = true;
     }
     let pose;
-    if (ACT.mode === 'air') {
+    if (ACT.mode === 'roll') {
+      pose = M.roll(rig, ACT.roll, { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt });
+      ACT.lastFeet = ACT.roll.feet;
+    } else if (ACT.mode === 'air') {
       pose = M.air(rig, ACT.air, { x, y, vx: p.vx, vy: p.vy, g: PL.grav, maxFall: PL.maxFall, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, hw: PL.w / 2 - 1 });
       ACT.vyAir = p.vy;
     } else if (ACT.mode === 'gait') {
@@ -234,9 +263,22 @@
       pose = idleAt(withCarry(brake));
       ACT.lastFeet = ACT.anchors || null;
     }
+    // (after a roll: the upper body (and a swinging leg) from the roll's last pose into the generator's, in 0.15 s - the
+    // feet on the ground stay where the generator plants them)
+    if (ACT.ubBlend && ACT.mode !== 'roll') {
+      const B = ACT.ubBlend; B.t += dt;
+      const w = Math.min(1, B.t / 0.15), k = w * w * (3 - 2 * w);
+      if (k >= 1 || ACT.mode === 'air') ACT.ubBlend = null;
+      else {
+        const par = (ps, id) => ps.q && ps.q[id] ? R.quatToParams(rig.by[id], ps.q[id]) : ps.j && ps.j[id] ? ps.j[id] : [0, 0, 0];
+        const j = Object.assign({}, pose.j), q = Object.assign({}, pose.q);
+        for (const id of B.ids) { const a = par(B.from, id), b = par(pose, id); j[id] = a.map((v, i) => v + (b[i] - v) * k); delete q[id]; }
+        pose = Object.assign({}, pose, { j, q });
+      }
+    }
     // the turn: head, neck and chest lead (Khobkhun 2023)
     const diff = target - ACT.yaw;
-    if (Math.abs(diff) > 0.5) {
+    if (Math.abs(diff) > 0.5 && ACT.mode !== 'roll') {
       const j = Object.assign({}, pose.j), add = (id, k, lim) => { const a = (j[id] || [0, 0, 0]).slice(); a[2] += Math.max(-lim, Math.min(lim, k * diff)); j[id] = a; };
       add('head', 0.35, 40); add('neck', 0.3, 18); add('spine3', 0.15, 14); add('spine2', 0.1, 11);
       pose = Object.assign({}, pose, { j });
@@ -329,15 +371,21 @@
     ['grav', 'Gravity', 5, 150, 0.5, M_, 'm/s²'], ['jump', 'Jump speed', 2, 45, 0.1, M_, 'm/s'],
     ['cut', 'Release keeps', 0.1, 1, 0.01, 1, '× v'], ['jump2', 'Double jump', 0, 45, 0.1, M_, 'm/s'],
     ['maxFall', 'Max fall speed', 5, 80, 0.5, M_, 'm/s'], ['step', 'Step-up', 0, 30, 1, 0.25, 'cm'],
-    ['coyote', 'Coyote time', 0, 0.3, 0.01, 1, 's'], ['buffer', 'Jump buffer', 0, 0.3, 0.01, 1, 's']];
+    ['coyote', 'Coyote time', 0, 0.3, 0.01, 1, 's'], ['buffer', 'Jump buffer', 0, 0.3, 0.01, 1, 's'],
+    ['rollH', 'Roll from drop', 0.2, 2, 0.05, 1, 'm']];
   try { const sv = JSON.parse(localStorage.getItem(PHYS_STORE)); if (sv) for (const [k] of PHYS) if (typeof sv[k] === 'number') PL[k] = sv[k]; } catch (e) { /* none */ }
   const fmt = (v, st) => v.toFixed(st >= 1 ? 0 : st >= 0.1 ? 1 : 2);
   function physInfo() {
     const g = PL.grav / M_, v = PL.jump / M_, vc = v * Math.min(1, PL.cut), v2 = PL.jump2 / M_;
     const hHold = v * v / 2 / g, hTap = vc * vc / 2 / g, tUp = v / g;
+    // (a landing's equivalent drop: the real height with the same fall time, M.landing - from the apex of a held jump,
+    // and of a double jump at that apex, on flat ground)
+    const hEq = hFall => { const vl = Math.min(PL.maxFall / M_, Math.sqrt(2 * g * hFall)); return 4.905 * (vl / g) * (vl / g); };
+    const eJ = hEq(hHold), eD = hEq(hHold + v2 * v2 / 2 / g), mark = e => e >= PL.rollH ? ' (roll)' : '';
     $('#physInfo').innerHTML = 'Jump: tap ' + hTap.toFixed(2) + ' m … hold ' + hHold.toFixed(2) + ' m (apex ' + tUp.toFixed(2) + ' s)' +
       (v2 > 0 ? ', double +' + (v2 * v2 / 2 / g).toFixed(2) + ' m' : '') + '<br>gravity ' + (g / 9.81).toFixed(1) + ' g; a real jump to ' + hHold.toFixed(2) +
-      ' m would take ' + Math.sqrt(2 * hHold / 9.81).toFixed(2) + ' s up';
+      ' m would take ' + Math.sqrt(2 * hHold / 9.81).toFixed(2) + ' s up<br>landing like a real drop of ' + eJ.toFixed(2) + ' m' + mark(eJ) +
+      (v2 > 0 ? ', after a double jump ' + eD.toFixed(2) + ' m' + mark(eD) : '') + '; rolls at ≥ ' + Rock.actor.motion.ROLL.v + ' m/s';
   }
   function physUI() {
     const box = $('#phys'); box.innerHTML = '';

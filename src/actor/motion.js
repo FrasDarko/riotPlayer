@@ -827,6 +827,7 @@
     flip: { min: 0.38, max: 0.55, margin: 0.1 }   // s: a salto's duration (back tuck flight 0.49-0.63 s, ~2 rev/s; JAK 4a, 8)
   };
   const LIMB = ['thigh_R', 'thigh_L', 'shank_R', 'shank_L', 'foot_R', 'foot_L', 'upperarm_R', 'upperarm_L', 'forearm_R', 'forearm_L'];
+  const TRUNK = ['spine1', 'spine2', 'spine3', 'neck', 'head'];   // (blended in with the limbs on entering the air: out of a roll's curl)
   // when and where the collision box lands: its bottom (x, y) moving with (vx, vy) under g (units, y down) until the ground
   // (ground(x, yNear)) is reached under one of three points across the box (half width hw) -> { t, x, y } or null
   function predictLanding(inp) {
@@ -850,8 +851,12 @@
     st.t = 0; st.kind = inp.kind || 'jump'; st.lead = inp.lead || null; st.run = Math.max(0, Math.min(1, inp.run || 0));
     // the limbs of the pose on the ground (joint parameters), blended into the air schedule
     st.from = {};
-    if (pp) for (const id of LIMB) st.from[id] = pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : pp.j && pp.j[id] ? pp.j[id].slice() : null;
+    if (pp) for (const id of LIMB.concat(TRUNK)) st.from[id] = pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : pp.j && pp.j[id] ? pp.j[id].slice() : null;
     st.prevRootRel = pp && pp.root && inp.prevY != null ? pp.root[1] - inp.prevY : null;   // (the pelvis over the box)
+    // (a jump out of a roll: the turn it had goes on to the nearer upright, 0 or a full turn, and its tilt back to 0, in
+    // 0.18 s)
+    const sp = pp && pp.spin ? pp.spin % (2 * Math.PI) : 0;
+    st.spinC = Math.abs(sp) > 1e-3 || (pp && pp.tilt) ? { d: sp - (Math.abs(sp) > Math.PI ? Math.sign(sp) * 2 * Math.PI : 0), tilt: pp.tilt || 0, t: 0 } : null;
   }
   function airDouble(st, flip) {
     st.wantFlip = flip !== false; st.flip = null;   // (planned in the next air() call, on the new trajectory)
@@ -889,10 +894,12 @@
       cur['upperarm_' + s] = [am[0], am[1], am[2]]; cur['forearm_' + s] = [am[3], 0, b('forearm_' + s)[2]];
     }
     for (const id of LIMB) { const f = st.from && st.from[id]; j[id] = f && wIn < 1 ? mix(f, cur[id], wIn) : cur[id]; }
-    st.cur = {}; for (const id of LIMB) st.cur[id] = j[id].slice();
+    for (const id of TRUNK) { const f = st.from && st.from[id]; if (f && wIn < 1) j[id] = mix(f, j[id] || [0, 0, 0], wIn); }
+    st.cur = {}; for (const id of LIMB.concat(TRUNK)) st.cur[id] = (j[id] || [0, 0, 0]).slice();
     const pose = { j, q: {}, yaw, root: [0, 0, 0] };
     // (a salto turns the whole body forward, 2 pi over its duration, fastest in the tuck)
     if (st.flip) { pose.spin = -2 * Math.PI * (sF - Math.sin(2 * Math.PI * sF) / (2 * Math.PI)); if (sF >= 1) { st.flip = null; pose.spin = 0; } }
+    else if (st.spinC) { st.spinC.t += dt; const e = 1 - smooth(st.spinC.t / 0.18); pose.spin = st.spinC.d * e; pose.tilt = st.spinC.tilt * e; if (e <= 0) st.spinC = null; }
     // the centre of mass where the standing body's is over the collision box
     const tpl = R.ground(rig, { j: base, yaw }, inp.x, inp.y, fo), comT = R.fk(rig, tpl, fo).com;
     pose.root = tpl.root.slice();
@@ -925,12 +932,239 @@
     const tf = Math.max(0, vy) / g, h = 4.905 * tf * tf, knee = lerpTab(LAND.knee, h), k = 1 - LAND.run * Math.max(0, Math.min(1, run || 0));
     return { h, knee: knee * k, kneeFull: knee, tp: lerpTab(LAND.tPeak, h), drop: k * LAND.legLen * (1 - Math.cos(knee / 2 * Math.PI / 180)) };
   }
+  // (L.rec, L.back, L.lean override the recovery time and the offsets: the rise out of a roll's crouch uses them)
   function landAt(t, L) {
-    if (!L || t > L.tp + LAND.rec) return null;
+    const rec = L && L.rec || LAND.rec;
+    if (!L || t > L.tp + rec) return null;
     // (a critically damped response to the impact: the pelvis keeps the body's downward speed at contact, stops at the
     // deepest point; then a smooth recovery)
-    const k = t < L.tp ? (t / L.tp) * Math.exp(1 - t / L.tp) : 0.5 * (1 + Math.cos(Math.PI * (t - L.tp) / LAND.rec));
-    return { drop: L.drop * k, back: LAND.back * L.drop * k, lean: LAND.lean * L.knee * k };
+    const k = t < L.tp ? (t / L.tp) * Math.exp(1 - t / L.tp) : 0.5 * (1 + Math.cos(Math.PI * (t - L.tp) / rec));
+    return { drop: L.drop * k, back: (L.back != null ? L.back : LAND.back * L.drop) * k, lean: (L.lean != null ? L.lean : LAND.lean * L.knee) * k };
+  }
+
+  // THE ROLL (a big drop at speed). Above ~0.75 m equivalent drop a roll in the direction of travel takes over from the
+  // squat (AL 4: Puddle & Maulder 2013, Ha et al. 2012; JAK 7: CRO17 - rolls get likelier with height), when the body
+  // moves forward (DAI20's rolls at 1.8-2.6 m/s keep the horizontal speed). DAI20: feet -> hands -> back; the hip flexed
+  // 36-67 deg at the contact, the knee to 115-121, the ankle dorsiflexed 33-37 at the deepest. Her hands hold the bat
+  // and the bottle, so she rolls over the shoulder and the round back, the arms hugging in (JAK 8 [D]; GRO07: the arm is
+  // not needed). No roll kinematics past the feet phase were found (JAK 9): the keys are [D].
+  // The body turns forward once about its lateral axis (pose.spin), the turn eased in and out (u - sin 2 pi u / 2 pi, as
+  // the salto); the shape follows the turn. PLACEMENT: the centre of mass over the box (as in the air: the template's),
+  // and the body's lowest surface point on the ground under it (torso sections, head, limbs, soles, the props as
+  // spheres), so something always bears on the ground - the feet, then the shoulders and the back, then the feet again.
+  // The feet stay where they landed (IK) while the legs reach them, until the dive (pinUntil); they are set down again
+  // when the soles come round to the ground (repinFrom). Its pace: one roll per `dist` of ground (a curled body rolling
+  // without slipping covers about its circumference), within T (s).
+  // rollStart(rig, st, { prevPose, prevX, prevY }) at the contact; roll(rig, st, { x, y, vx, dt, yaw, cheat, base,
+  // ground }) -> pose every frame; st.done when the turn is complete, st.feet the world ankles (for the next generator).
+  const ROLL = {
+    h: 0.75, v: 2,                 // from this equivalent drop (m) and horizontal speed (m/s) (AL 4; DAI20)
+    dist: 2.2, T: [0.55, 0.85],    // m of ground per roll; its duration's bounds (s) [D]
+    // keys by progress u: legs [hip flexion, knee flexion, ankle (+ dorsiflexion)], trunk lean, the round back (0..1 of
+    // AIR.curl), arms R / L [shoulder flexion, abduction, twist, elbow] [D]
+    keys: [
+      [0, [18, 22, -14], 15, 0, [30, 22, 0, 45], [40, 22, 0, 40]],            // the contact (AIR.legs.land)
+      [0.16, [95, 115, 30], 45, 0.35, [60, 20, 0, 60], [60, 20, 0, 60]],      // the feet phase's deepest (DAI20), arms forward
+      [0.3, [110, 100, 10], 35, 0.8, [70, 20, 0, 100], [70, 20, 0, 100]],     // the dive: the legs push, the chin in
+      [0.42, [120, 120, -10], 25, 1, [65, 20, 0, 110], [65, 20, 0, 110]],     // onto the shoulder, the arms in
+      [0.56, [125, 135, -15], 20, 1, [65, 20, 0, 100], [65, 20, 0, 100]],     // over the shoulders and the back, hugging
+      [0.8, [105, 125, 25], 35, 0.5, [45, 20, 0, 75], [50, 20, 0, 65]],       // the feet come round under her
+      [1, [80, 100, 15], 30, 0.1, [30, 22, 0, 45], [40, 22, 0, 40]]],         // a crouch over the feet (the gait rises)
+    neck: 15, head: 20,            // the chin tucked, x the round back (judo falls: neck flexion, JAK 7): she rolls over the
+                                   // shoulders and the back, not the head (the lean's gaze-keeping neck extension is undone)
+    // over the shoulder: the body tilts about the direction of travel so that one shoulder comes down below the tucked
+    // head (the diagonal parkour roll, JAK 8 [D]) - radians, the window by u (rise from, full, fall from, flat)
+    tilt: 1.0, tiltU: [0.16, 0.34, 0.52, 0.68],
+    pinUntil: 0.3, stretch: 0.8,   // the feet let go at the dive, or once the leg is stretched to this share of its reach
+    repinFrom: 0.62, flatFrom: [0.55, 0.7], release: 0.15, tEnter: 0.06
+  };
+  const hermiteVec = (K, u) => {
+    const n = K.length;
+    if (u <= K[0][0]) return K[0][1].slice();
+    if (u >= K[n - 1][0]) return K[n - 1][1].slice();
+    let i = 0; while (i < n - 2 && u > K[i + 1][0]) i++;
+    const t0 = K[i][0], h = K[i + 1][0] - t0, t = (u - t0) / h;
+    const tan = (j, c) => { const a = K[Math.max(0, j - 1)], b = K[Math.min(n - 1, j + 1)]; return (b[1][c] - a[1][c]) / Math.max(1e-6, b[0] - a[0]); };
+    const h00 = 2 * t * t * t - 3 * t * t + 1, h10 = t * t * t - 2 * t * t + t, h01 = -2 * t * t * t + 3 * t * t, h11 = t * t * t - t * t;
+    return K[i][1].map((_, c) => h00 * K[i][1][c] + h10 * h * tan(i, c) + h01 * K[i + 1][1][c] + h11 * h * tan(i + 1, c));
+  };
+  const ROLL_K = ROLL.keys.map(k => [k[0], [].concat(k[1], [k[2], k[3]], k[4], k[5])]);   // (flat: 3 + 2 + 4 + 4)
+  // the body's surface as spheres [centre, radius cm] (rig.desc: torso sections by their half depth, the head, the limbs'
+  // ends by their radii, the soles, the props)
+  function bodySpheres(rig, r, props) {
+    const S = rig.S, d = rig.desc, out = [], at = (id, v) => V.madd(r.by[id].p, Q.rotate(r.by[id].R, v), S);
+    for (const [b, cx, cy, , hd] of d.torso) out.push([at(b, [cx, cy, 0]), hd, b]);
+    out.push([r.points.headCentre, 9.5, 'head']);
+    for (const s of ['R', 'L']) {
+      const rr = (n, k) => d.radii[n][k];
+      out.push([r.by['thigh_' + s].p, rr('thigh', 0), 'hip_' + s], [r.by['thigh_' + s].e, rr('thigh', 1), 'knee_' + s], [r.by['shank_' + s].e, rr('shank', 1), 'ankle_' + s],
+        [r.by['upperarm_' + s].p, rr('upperarm', 0), 'shoulder_' + s], [r.by['upperarm_' + s].e, rr('upperarm', 1), 'elbow_' + s], [r.by['forearm_' + s].e, rr('forearm', 1), 'wrist_' + s],
+        [r.by['hand_' + s].e, rr('hand', 1), 'hand_' + s]);
+      for (const k of ['heel_', 'ball_', 'tip_']) out.push([r.points[k + s], 0, k + s]);
+    }
+    if (props) for (const k in r.props) { const p = r.props[k], rs = p.def.radii; out.push([p.start, rs[0][1], k + '0'], [p.end, rs[rs.length - 1][1], k + '1']); }
+    return out;
+  }
+  // how far the lowest surface point is below the ground (y down; < 0: above it)
+  // (props: the bat and the bottle count too; the roll places the body without them and keeps them clear by the wrists)
+  function groundPen(rig, r, ground, yNear, props) {
+    let pen = -Infinity;
+    for (const [c, rad] of bodySpheres(rig, r, props)) { const g = ground ? ground(c[0], yNear) : yNear; if (g != null) pen = Math.max(pen, c[1] + rad * rig.S - g); }
+    return pen;
+  }
+  // THE PROPS CLEAR THE GROUND (the roll: the body is placed without them): the least change of the wrist (flexion,
+  // deviation) and the forearm's twist (pro- / supination) that keeps the prop out of the ground, turning at most
+  // PROP_RATE deg/s (no snapping from side to side); adj { f, d, w } (kept between calls) is the change; pose.j is
+  // changed in place
+  const PROP_RATE = 1500;
+  function propClear(rig, r, pose, ground, yNear, k, adj, dt) {
+    const R = RIG(), S = rig.S, pr = rig.desc.props[k], hb = rig.by[pr.hand], fb = rig.by[hb.parentId], ua = r.bones[fb.parentIndex];
+    const hp = r.by[pr.hand].p, rs = pr.radii, h0 = (pose.j[pr.hand] || [0, 0, 0]).slice(), f0 = (pose.j[fb.id] || [0, 0, 0]).slice();
+    const penOf = (f, d, w) => {
+      const Rf = Q.mul(ua.R, R.clampQuat(fb, R.paramsToQuat(fb, [f0[0], f0[1], f0[2] + w])));
+      const Rh = Q.mul(Rf, R.clampQuat(hb, R.paramsToQuat(hb, [h0[0] + f, h0[1] + d, h0[2]]))), g = V.madd(hp, Q.rotate(Rh, pr.grip), S), dr = V.norm(Q.rotate(Rh, pr.dir));
+      const a = V.madd(g, dr, -pr.gripAt * S), b = V.madd(a, dr, pr.length * S), m = V.lerp(a, b, 0.5);
+      let pen = -Infinity;
+      for (const [c, rad] of [[a, rs[0][1]], [m, 3], [b, rs[rs.length - 1][1]]]) { const gy = ground ? ground(c[0], yNear) : yNear; if (gy != null) pen = Math.max(pen, c[1] + rad * S - gy); }
+      return pen;
+    };
+    const want = { f: 0, d: 0, w: 0 };
+    if (penOf(0, 0, 0) > 0) {
+      // candidates around the last change, nearest first: the first that clears, else the least deep
+      let best = null;
+      for (const df of [0, -15, 15, -30, 30, -50, 50, -80, 80, -110, 110]) for (const dd of [0, -25, 25]) for (const dw of [0, -30, 30, -60, 60, -90, 90]) {
+        const f = adj.f + df, dv = adj.d + dd, w = adj.w + dw, pen = penOf(f, dv, w);
+        const cost = (Math.abs(f) + Math.abs(dv) + Math.abs(w)) * 0.3 + Math.abs(df) + Math.abs(dd) + Math.abs(dw);
+        const key = pen <= 0 ? cost : 1e4 + pen;
+        if (!best || key < best.key) best = { key, f, d: dv, w };
+      }
+      Object.assign(want, best);
+    }
+    // (turning at most PROP_RATE; back toward no change when the ground lets it)
+    const lim = PROP_RATE * Math.max(dt, 1 / 240);
+    for (const c of ['f', 'd', 'w']) adj[c] += Math.max(-lim, Math.min(lim, want[c] - adj[c]));
+    if (adj.f || adj.d) pose.j[pr.hand] = [h0[0] + adj.f, h0[1] + adj.d, h0[2]];
+    if (adj.w) pose.j[fb.id] = [f0[0], f0[1], f0[2] + adj.w];
+    return penOf(adj.f, adj.d, adj.w);
+  }
+  function rollStart(rig, st, inp) {
+    const R = RIG(), pp = inp.prevPose;
+    for (const k in st) delete st[k];
+    st.t = 0; st.u = 0; st.done = false; st.pin = {}; st.rel = {}; st.ikP = {}; st.prop = { bat: { f: 0, d: 0, w: 0 }, bottle: { f: 0, d: 0, w: 0 } };
+    st.from = {};
+    if (pp) for (const id of LIMB) st.from[id] = pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : pp.j && pp.j[id] ? pp.j[id].slice() : null;
+    st.prevRel = pp && pp.root && inp.prevY != null ? [pp.root[0] - inp.prevX, pp.root[1] - inp.prevY] : null;
+  }
+  function roll(rig, st, inp) {
+    const R = RIG(), S = rig.S, yaw = inp.yaw || 0, fo = { cheat: inp.cheat }, base = inp.base || R.POSES.stand, dt = inp.dt || 0;
+    const v = Math.abs(inp.vx || 0) / (100 * S), T = Math.max(ROLL.T[0], Math.min(ROLL.T[1], ROLL.dist / Math.max(1e-3, v)));
+    st.t += dt; st.u = Math.min(1, st.u + dt / T);
+    const u = st.u, t = st.t, k = hermiteVec(ROLL_K, u), mix = (a, b, w) => a.map((x, i) => x + (b[i] - x) * w);
+    const legs = k.slice(0, 3), lean = k[3], curl = k[4], arms = { R: k.slice(5, 9), L: k.slice(9, 13) };
+    const j = JSON.parse(JSON.stringify(base)), add = (id, i, val) => { const a = j[id] = (j[id] || [0, 0, 0]).slice(); a[i] += val; };
+    leanTrunk(add, lean);
+    for (const id in AIR.curl) add(id, 0, AIR.curl[id] * curl);
+    add('neck', 0, (ROLL.neck + 0.6 * lean) * curl); add('head', 0, ROLL.head * curl);
+    const cur = {}, b = id => base[id] || [0, 0, 0], wIn = smooth(t / ROLL.tEnter);
+    for (const s of ['R', 'L']) {
+      cur['thigh_' + s] = [legs[0], b('thigh_' + s)[1], 0]; cur['shank_' + s] = [legs[1], 0, 0]; cur['foot_' + s] = [legs[2], 0, 0];
+      cur['upperarm_' + s] = arms[s].slice(0, 3); cur['forearm_' + s] = [arms[s][3], 0, b('forearm_' + s)[2]];
+    }
+    for (const id of LIMB) { const f = st.from[id]; j[id] = f && wIn < 1 ? mix(f, cur[id], wIn) : cur[id]; }
+    // (a released foot: from where the IK had it into the keys)
+    for (const s of ['R', 'L']) { const rl = st.rel[s]; if (!rl) continue; const w = smooth((t - rl.t0) / ROLL.release);
+      for (const id of ['thigh_', 'shank_', 'foot_', 'toes_']) j[id + s] = mix(rl.P[id] || [0, 0, 0], j[id + s] || [0, 0, 0], w); }
+    const tw = ROLL.tiltU, tiltK = smooth((u - tw[0]) / (tw[1] - tw[0])) * (1 - smooth((u - tw[2]) / (tw[3] - tw[2])));
+    const pose = { j, q: {}, yaw, root: [0, 0, 0], spin: u >= 1 ? 0 : -2 * Math.PI * (u - Math.sin(2 * Math.PI * u) / (2 * Math.PI)), tilt: ROLL.tilt * tiltK };
+    // the placement: the centre of mass over the box, the lowest surface point on the ground
+    const tpl = R.ground(rig, { j: base, yaw }, inp.x, inp.y, fo), comT = R.fk(rig, tpl, fo).com, tplR = R.fk(rig, tpl, fo);
+    let r = R.fk(rig, pose, fo);
+    // (coming round, the free feet turn flat to the ground they are about to stand on)
+    const wFlat = smooth((u - ROLL.flatFrom[0]) / (ROLL.flatFrom[1] - ROLL.flatFrom[0]));
+    if (wFlat > 0) { for (const s of ['R', 'L']) if (!st.pin[s]) pose.q['foot_' + s] = Q.slerp(r.by['foot_' + s].q, Q.mul(Q.conj(r.by['shank_' + s].R), tplR.by['foot_' + s].R), wFlat);
+      r = R.fk(rig, pose, fo); }
+    const place = () => {
+      pose.root = [comT[0] - (r.com[0] - pose.root[0]), pose.root[1], comT[2] - (r.com[2] - pose.root[2])];
+      r = R.fk(rig, pose, fo);
+      pose.root[1] -= groundPen(rig, r, inp.ground, inp.y);
+      r = R.fk(rig, pose, fo);
+    };
+    place();
+    // (the bat and the bottle out of the ground by the wrists, then placed again: a fist may have been the support)
+    for (const k of ['bat', 'bottle']) if (r.props[k]) propClear(rig, r, pose, inp.ground, inp.y, k, st.prop[k], dt);
+    r = R.fk(rig, pose, fo);
+    place();
+    // (from the air pose: its pelvis over the box fades into this one's in ~0.08 s)
+    if (st.prevRel) { st.carry = [st.prevRel[0] - (pose.root[0] - inp.x), st.prevRel[1] - (pose.root[1] - inp.y)]; st.prevRel = null; }
+    if (st.carry) { const e = Math.exp(-t / 0.08); pose.root[0] += st.carry[0] * e; pose.root[1] += Math.min(0, st.carry[1] * e); }
+    r = R.fk(rig, pose, fo);
+    // THE FEET: pinned while the legs reach them (until the dive), set down again when the soles come round
+    const dir = Math.cos(yaw * Math.PI / 180) >= 0 ? 1 : -1, gr = x => { const g = inp.ground ? inp.ground(x, inp.y) : inp.y; return g == null ? inp.y : g; };
+    const feet = {}, pinned = [], pole = {}, relNow = [];
+    const below = (rr, k) => rr.points[k][1] - gr(rr.points[k][0]);
+    // (a foot's pitch about her lateral axis, radians, + toes up, against the flat standing foot; rot(a) turns a world
+    // vector by it)
+    const Rb = tplR.Rw, rot = a => Q.mul(Q.mul(Rb, Q.rotZ(a)), Q.conj(Rb));
+    const pitchOf = (rr, s) => { const h = rr.points['heel_' + s], b = rr.points['ball_' + s]; return -Math.atan2(b[1] - h[1], Math.abs(b[0] - h[0])); };
+    const pinAt = (s, late) => { const mtp = r.by['foot_' + s].e;
+      st.pin[s] = { B: [mtp[0], mtp[1] - below(r, 'ball_' + s), mtp[2]], a0: pitchOf(r, s) - pitchOf(tplR, s), t0: t, late: !!late }; };
+    for (const s of ['R', 'L']) {
+      const sole = Math.max(below(r, 'heel_' + s), below(r, 'ball_' + s), below(r, 'tip_' + s));
+      if (!st.pin[s] && !st.rel[s] && u < ROLL.pinUntil && sole > -1.5 * S) pinAt(s, false);
+      if (!st.pin[s] && u >= ROLL.repinFrom && sole > -0.5 * S && (!st.rel[s] || t - st.rel[s].t0 > ROLL.release)) { pinAt(s, true); st.rel[s] = null; }
+      const sh = rig.by['shank_' + s], reach = (V.len(sh.at) + V.len(sh.to)) * S;
+      if (st.pin[s] && ((!st.pin[s].late && u >= ROLL.pinUntil) || (t - st.pin[s].t0 > 0.05 && st.feet && V.len(V.sub(st.feet[s], r.by['thigh_' + s].p)) > ROLL.stretch * reach))) release(s);
+      if (!st.pin[s]) continue;
+      pinned.push(s); pole[s] = V.sub(r.by['shank_' + s].p, r.by['thigh_' + s].p);
+    }
+    function release(s) { relNow.push(s); st.rel[s] = { t0: t, P: st.ikP[s] || { thigh_: j['thigh_' + s], shank_: j['shank_' + s], foot_: j['foot_' + s], toes_: j['toes_' + s] || [0, 0, 0] } }; st.pin[s] = null;
+      for (const id of ['thigh_', 'shank_', 'foot_', 'toes_']) j[id + s] = (st.rel[s].P[id] || [0, 0, 0]).slice(); }
+    // A PINNED FOOT turns about its ball joint (the MTP), which stays put: from the pitch it landed with down to flat in
+    // 0.1 s (the heel comes down after the forefoot), and further up only as far as the ankle cannot dorsiflex (the heel
+    // rises in the deep crouch); the toes stay flat on the ground
+    const aDes = {}, toes0 = {};
+    for (const s of pinned) { const pn = st.pin[s]; aDes[s] = pn.a0 * (1 - smooth((t - pn.t0) / 0.1)); toes0[s] = (j['toes_' + s] || [0, 0, 0]).slice(); }
+    const setFoot = (s, a) => {
+      const Rf = Q.mul(rot(a), tplR.by['foot_' + s].R), ank = V.madd(st.pin[s].B, Q.rotate(Rf, rig.by['foot_' + s].to), -S);
+      const ik = IK().twoBone(rig, r, 'thigh_' + s, 'shank_' + s, ank, pole[s], 1);
+      pose.q['thigh_' + s] = ik.qUpper; pose.q['shank_' + s] = ik.qLower;
+      pose.q['foot_' + s] = Q.mul(Q.conj(Q.mul(Q.mul(r.by.pelvis.R, ik.qUpper), ik.qLower)), Rf);
+      j['toes_' + s] = [toes0[s][0] - a * 180 / Math.PI, toes0[s][1], toes0[s][2]];
+    };
+    const devOf = (rr, s) => V.len(V.sub(rr.by['foot_' + s].e, st.pin[s].B)) / S, TOL = 0.5, STEP = 6 * Math.PI / 180;
+    let r2 = r;
+    if (pinned.length) {
+      // (the heel no higher than it must: from the wanted pitch up in 6 deg steps to the first that holds the MTP, then
+      // halved; none within 60 deg - the leg cannot reach: the foot lets go)
+      const ok = {}, bad = {}, todo = pinned.slice();
+      for (let k = 0; k <= 10 && todo.length; k++) {
+        for (const s of todo) setFoot(s, aDes[s] - k * STEP);
+        r2 = R.fk(rig, pose, fo);
+        for (const s of todo.slice()) { if (devOf(r2, s) <= TOL) { ok[s] = aDes[s] - k * STEP; todo.splice(todo.indexOf(s), 1); } else bad[s] = aDes[s] - k * STEP; }
+      }
+      for (const s of todo) { release(s); pinned.splice(pinned.indexOf(s), 1); }
+      const refine = pinned.filter(s => bad[s] != null && ok[s] < aDes[s]);
+      for (let it = 0; it < 4 && refine.length; it++) {
+        for (const s of refine) setFoot(s, (ok[s] + bad[s]) / 2);
+        r2 = R.fk(rig, pose, fo);
+        for (const s of refine) { const m = (ok[s] + bad[s]) / 2; if (devOf(r2, s) <= TOL) ok[s] = m; else bad[s] = m; }
+      }
+      for (const s of pinned) setFoot(s, ok[s]);
+    }
+    if (pinned.length || relNow.length) {
+      // (a released foot: its IK quaternions out, its joint parameters were set where the IK had it)
+      for (const s of relNow) for (const id of ['thigh_', 'shank_', 'foot_']) delete pose.q[id + s];
+      r2 = R.fk(rig, pose, fo);
+    }
+    for (const s of ['R', 'L']) {
+      if (st.pin[s]) st.ikP[s] = { thigh_: R.quatToParams(rig.by['thigh_' + s], pose.q['thigh_' + s]), shank_: R.quatToParams(rig.by['shank_' + s], pose.q['shank_' + s]),
+        foot_: R.quatToParams(rig.by['foot_' + s], pose.q['foot_' + s]), toes_: j['toes_' + s].slice() };
+      feet[s] = r2.by['shank_' + s].e.slice();
+    }
+    st.feet = feet; st.dir = dir;
+    st.params = { u, T, spin: pose.spin, pins: (st.pin.R ? 'R' : '') + (st.pin.L ? 'L' : '') };
+    if (u >= 1) st.done = true;
+    return pose;
   }
 
   // THE BAT CLEARS THE HEAD. Running, the bat arm swings forward with the elbow at ~90 deg and the barrel up: from ~4 m/s
@@ -955,7 +1189,8 @@
 
   // start walking from standing: the gait's feet begin where the standing feet are (both planted), the foot behind the
   // direction of travel lifts off first; inp as for gait(), feet = { R, L } world ankle positions
-  // land: { pose } - a landing at speed: the foot ahead (in the air pose) lands at the start of its stance, the other
+  // land: { pose, at } - a landing at speed: the foot ahead (in the air pose) lands at the start of its stance (or `at`
+  // of the way through it: out of a roll's crouch the foot is already flat), the other
   // goes on swinging from the angles it has in the air pose (a two-foot start would lift both at once at a run's 22 %
   // stance share: the feet jumped 30 cm)
   function gaitStart(rig, st, inp, feet, land) {
@@ -964,7 +1199,7 @@
     gait(rig, st, Object.assign({}, inp, { dt: 0 }));   // a first call sets up the setup and feet
     const duty = st.params.duty, behind = (feet.R[0] - feet.L[0]) * dir < 0 ? 'R' : 'L', ahead = behind === 'R' ? 'L' : 'R';
     const pOf = (ph, s) => (ph + (s === 'R' ? 0 : 0.5)) % 1;
-    st.phase = land ? pOf(0.03, ahead) : behind === 'R' ? (duty + 0.02) % 1 : (duty + 0.02 + 0.5) % 1;
+    st.phase = land ? pOf(land.at != null ? land.at * duty : 0.03, ahead) : behind === 'R' ? (duty + 0.02) % 1 : (duty + 0.02 + 0.5) % 1;
     const fo = { cheat: inp.cheat }, ra = land ? R.fk(rig, land.pose, fo) : null;
     for (const s of ['R', 'L']) {
       const f = st.feet[s], a = feet[s];
@@ -1067,10 +1302,30 @@
       const L0 = landing(720, g), L1 = landing(300, g);
       ok('landing: a full jump lands soft, a hop stiff', L0.knee >= 80 && L0.knee <= 117 && L1.knee < 60, 'full jump: drop ' + L0.h.toFixed(2) + ' m equivalent -> knee ' + L0.knee.toFixed(0) + ' deg in ' + (L0.tp * 1000).toFixed(0) + ' ms; hop: ' + L1.h.toFixed(2) + ' m -> ' + L1.knee.toFixed(0) + ' deg');
     }
+    // the roll (120 Hz, flat ground, from a double jump's landing pose): one full turn; the body always on the ground
+    // (its lowest point within 2 cm of it), nothing more than 2.5 cm in it, the bat and the bottle included; the head
+    // never bears; a pinned foot's ball joint stays put
+    for (const vms of [3, 6, 9.6]) {
+      const as = {}, rs = {}, g = 2200, dt = 1 / 120, base = R.POSES.stand, ground = () => 0, vx = vms * 100 * S;
+      let x = 0, vy = 900, y = -30, last = null, lx = 0, ly = 0;
+      airStart(rig, as, { kind: 'jump' });
+      for (let i = 0; i < 60 && y < 0; i++) { vy += g * dt; x += vx * dt; y = Math.min(0, y + vy * dt); last = air(rig, as, { x, y, vx, vy, g, dt, yaw: 0, cheat: fo.cheat, base, ground }); lx = x; ly = y; }
+      rollStart(rig, rs, { prevPose: last, prevX: lx, prevY: ly });
+      let n = 0, deep = -Infinity, float = -Infinity, head = Infinity, drift = 0, spinMax = 0, prev = {};
+      while (!rs.done && n < 240) {
+        x += vx * dt; n++;
+        const pose = roll(rig, rs, { x, y: 0, vx, dt, yaw: 0, cheat: fo.cheat, base, ground }), r = R.fk(rig, pose, fo);
+        deep = Math.max(deep, groundPen(rig, r, ground, 0, true) / S); float = Math.max(float, -groundPen(rig, r, ground, 0) / S);
+        head = Math.min(head, -r.points.headCentre[1] / S - 9.5); spinMax = Math.max(spinMax, -(pose.spin || 0));
+        for (const s of ['R', 'L']) { const pn = rs.pin[s], m = r.by['foot_' + s].e; if (pn && prev[s] && prev[s].pn === pn) drift = Math.max(drift, V.len(V.sub(m, prev[s].m)) / S); prev[s] = pn ? { pn, m: m.slice() } : null; }
+      }
+      ok('roll at ' + vms + ' m/s: one turn, on the ground, nothing in it', rs.done && Math.abs(spinMax - 2 * Math.PI) < 0.05 && deep < 2.5 && float < 2 && head > 1 && drift < 1,
+        (n * dt).toFixed(2) + ' s, turned ' + (spinMax * 180 / Math.PI).toFixed(0) + ' deg; deepest ' + deep.toFixed(1) + ' cm (props included), highest ' + float.toFixed(1) + ' cm off it; head ' + head.toFixed(1) + ' cm clear; a pinned ball joint moved ' + drift.toFixed(2) + ' cm');
+    }
     return res;
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.motion = { IDLE, BRAKE, brakeAt, AIR, LAND, air, airStart, airDouble, predictLanding, landing, landAt, idle, weight, GAIT, gaitParams, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
+  Rock.actor.motion = { IDLE, BRAKE, brakeAt, AIR, LAND, ROLL, air, airStart, airDouble, predictLanding, landing, landAt, roll, rollStart, groundPen, bodySpheres, idle, weight, GAIT, gaitParams, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
   (Rock.modules = Rock.modules || {}).actorMotion = actorMotionModule;
 })(globalThis.Rock = globalThis.Rock || {});
