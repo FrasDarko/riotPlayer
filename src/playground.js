@@ -1,0 +1,348 @@
+/*
+ * playground.js - a small test course for the player animation: platformer physics (the same controller as the
+ * rock-terrain demo), obstacles as polygons drawn with the mouse, the animated player (Rock.actor.*) on top.
+ *
+ * World: game units, 1 u = 4 cm, y down. Obstacles: closed polygons [[x, y], ...]; they are rasterised into an
+ * occupancy bitmap (RES cells per unit) that answers the physics (solidAt) and the feet's ground query (groundAt).
+ * The course is kept in localStorage; export / import as JSON.
+ */
+(function playground() {
+  'use strict';
+  const $ = s => document.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ------------------------------------------------------------ world and the default course
+  const W = 2400, H = 700, FLOOR = 560, RES = 2, STORE = 'playerAnim.course.v1';
+  const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  function defaultCourse() {
+    const P = [];
+    P.push([[0, FLOOR], [1150, FLOOR], [1150, H], [0, H]]);                     // floor up to the gap
+    P.push([[1185, FLOOR], [W, FLOOR], [W, H], [1185, H]]);                     // floor after the gap
+    // steps up and down: 6 / 12 / 18 units (24 / 48 / 72 cm... the physics climbs 14 u = 56 cm by itself)
+    P.push(rect(260, FLOOR - 4, 420, FLOOR));                                    // 16 cm
+    P.push(rect(300, FLOOR - 8, 380, FLOOR - 4));                                // 32 cm
+    P.push(rect(330, FLOOR - 12, 350, FLOOR - 8));                               // 48 cm
+    // slopes: 10 deg up, a plateau, 25 deg down
+    const s10 = Math.tan(10 * Math.PI / 180), s25 = Math.tan(25 * Math.PI / 180);
+    P.push([[520, FLOOR], [640, FLOOR - 120 * s10], [700, FLOOR - 120 * s10], [700 + 120 * s10 / s25, FLOOR]]);
+    // bumps (pebbly ground): a wavy strip
+    const bump = []; for (let x = 800; x <= 1000; x += 4) bump.push([x, FLOOR - 1.5 - 1.2 * Math.sin(x / 6) - 0.8 * Math.sin(x / 2.3 + 1)]);
+    P.push(bump.concat([[1000, FLOOR], [800, FLOOR]]));
+    // a ledge to jump on and a drop
+    P.push(rect(1260, FLOOR - 22, 1380, FLOOR));
+    // a 20 deg ramp up to a high ledge, then a sheer drop
+    const s20 = Math.tan(20 * Math.PI / 180);
+    P.push([[1500, FLOOR], [1500 + 40 / s20, FLOOR - 40], [1780, FLOOR - 40], [1780, FLOOR]]);
+    // stairs down from nothing: a staircase of 8 steps, 5 u high, 14 u deep
+    for (let i = 0; i < 6; i++) P.push(rect(1900 + i * 14, FLOOR - 30 + i * 5, 2010, FLOOR - 25 + i * 5));
+    P.push(rect(1900, FLOOR - 30, 1910, FLOOR));
+    P.push(rect(W - 30, FLOOR - 120, W, FLOOR));                                 // the end wall
+    return P;
+  }
+  let polys;
+  try { polys = JSON.parse(localStorage.getItem(STORE)); } catch (e) { polys = null; }
+  if (!Array.isArray(polys)) polys = defaultCourse();
+  const history = [];
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(polys)); } catch (e) { /* private mode */ } };
+  function change(next) { history.push(JSON.stringify(polys)); if (history.length > 100) history.shift(); polys = next; rasterise(); save(); }
+
+  // ------------------------------------------------------------ occupancy bitmap
+  let occ = null;
+  const ocv = document.createElement('canvas'); ocv.width = W * RES; ocv.height = H * RES;
+  function rasterise() {
+    const c = ocv.getContext('2d', { willReadFrequently: true });
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, ocv.width, ocv.height);
+    c.setTransform(RES, 0, 0, RES, 0, 0); c.fillStyle = '#fff';
+    for (const p of polys) { if (p.length < 3) continue; c.beginPath(); c.moveTo(p[0][0], p[0][1]); for (const q of p) c.lineTo(q[0], q[1]); c.closePath(); c.fill('nonzero'); }
+    const d = c.getImageData(0, 0, ocv.width, ocv.height).data;
+    occ = new Uint8Array(ocv.width * ocv.height);
+    for (let i = 0; i < occ.length; i++) occ[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+  }
+  rasterise();
+  function solidAt(x, y) {
+    if (x < 0 || x >= W) return true;            // side walls
+    if (y < 0 || y >= H) return false;           // open sky, open pit
+    return occ[Math.floor(y * RES) * W * RES + Math.floor(x * RES)] === 1;
+  }
+  // the top of the ground below x near the height yNear (y down), or null: the one question the feet ask the level
+  // (Rock.actor.motion gait input.ground): up while solid (at most 16 u = 64 cm, a step; more is a wall), else down
+  // while empty (at most 24 u; more is a gap), then halved to 1/32 unit
+  function groundAt(x, yNear) {
+    const step = 0.5;
+    let a, b;
+    if (solidAt(x, yNear)) {
+      let y = yNear; for (let k = 0; solidAt(x, y - step); k++) { if (k * step >= 16) return null; y -= step; }
+      a = y - step; b = y;
+    } else {
+      let y = yNear; for (let k = 0; !solidAt(x, y + step); k++) { if (k * step >= 24) return null; y += step; }
+      a = y; b = y + step;
+    }
+    for (let i = 0; i < 4; i++) { const m = (a + b) / 2; if (solidAt(x, m)) b = m; else a = m; }
+    return (a + b) / 2;
+  }
+
+  // ------------------------------------------------------------ player physics (as in the rock-terrain demo)
+  const PL = { w: 18, h: 44, run: 240, walk: 35, accG: 2600, accA: 1500, grav: 2200, jump: 720, jump2: 640,
+    maxFall: 1100, step: 14, coyote: 0.09, buffer: 0.12 };
+  const STEP = 1 / 120;
+  const keys = { left: false, right: false, jump: false, walk: false };
+  let player = null;
+  const settleP = p => { p.px = p.rx = p.x; p.py = p.ry = p.y; };
+  function hit(x, y) {
+    const x0 = x - PL.w / 2, x1 = x + PL.w / 2 - 0.01, y0 = y - PL.h, y1 = y - 0.01;
+    for (let yy = y0; yy < y1; yy += 0.9) if (solidAt(x0, yy) || solidAt(x1, yy)) return true;
+    for (let xx = x0; xx < x1; xx += 0.9) if (solidAt(xx, y0) || solidAt(xx, y1)) return true;
+    return solidAt(x1, y1) || solidAt(x0, y1);
+  }
+  function place(x, y) {
+    x = clamp(x, PL.w / 2, W - PL.w / 2);
+    let yy = clamp(y, PL.h + 1, H - 1);
+    while (yy > PL.h + 1 && hit(x, yy)) yy--;
+    player = Object.assign(player || {}, { x, y: yy, vx: 0, vy: 0, onGround: false, jumps: 1, coyote: 0, buf: 0, face: player ? player.face : 1 });
+    settleP(player);
+  }
+  function spawn() { place(60, FLOOR - 1); }
+  function step(dt) {
+    const p = player, dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (dir) p.face = dir;
+    const target = dir * (keys.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
+    p.vx = p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
+    p.coyote = p.onGround ? PL.coyote : Math.max(0, p.coyote - dt);
+    p.buf = Math.max(0, p.buf - dt);
+    if (p.buf > 0) {
+      if (p.onGround || p.coyote > 0) { p.vy = -PL.jump; p.jumps = 1; p.buf = 0; p.coyote = 0; p.onGround = false; }
+      else if (p.jumps < 2) { p.vy = -PL.jump2; p.jumps = 2; p.buf = 0; }
+    }
+    if (!keys.jump && p.vy < -PL.jump * 0.42) p.vy = -PL.jump * 0.42;
+    p.vy = Math.min(PL.maxFall, p.vy + PL.grav * dt);
+    let dx = p.vx * dt;
+    while (Math.abs(dx) > 1e-6) {
+      const s = Math.sign(dx) * Math.min(1, Math.abs(dx));
+      if (!hit(p.x + s, p.y)) p.x += s;
+      else {
+        let up = 0;
+        if (p.onGround) for (let k = 1; k <= PL.step; k++) if (!hit(p.x + s, p.y - k)) { up = k; break; }
+        if (up) { p.x += s; p.y -= up; } else { p.vx = 0; break; }
+      }
+      dx -= s;
+    }
+    const was = p.onGround;
+    p.onGround = false;
+    let dy = p.vy * dt;
+    while (Math.abs(dy) > 1e-6) {
+      const s = Math.sign(dy) * Math.min(1, Math.abs(dy));
+      if (!hit(p.x, p.y + s)) p.y += s;
+      else { if (s > 0) { p.onGround = true; p.jumps = 0; } p.vy = 0; break; }
+      dy -= s;
+    }
+    if (was && !p.onGround && p.vy >= 0) {
+      for (let k = 1; k <= PL.step; k++) if (hit(p.x, p.y + k)) { p.y += k - 1; p.onGround = true; p.vy = 0; p.jumps = 0; break; }
+    }
+    p.x = clamp(p.x, PL.w / 2, W - PL.w / 2);
+    if (p.y > H + 60) spawn();
+  }
+
+  // ------------------------------------------------------------ the animated player (as drawPlayer in the demo)
+  const ACT = { rig: null, state: {}, idle: {}, gait: {}, style: {}, mode: 'idle', anchors: null, settle: null, yaw: 0, exertion: 0,
+    cheat: { pelvis: 10, chest: 20, head: 25 }, styleLevel: 0.5, simT: 0 };
+  const PROJ = { px: 0, py: 0.4 };
+  function animate(dt) {   // dt: simulated seconds since the last frame
+    const p = player, x = p.rx, y = p.ry;
+    const R = Rock.actor.rig, M = Rock.actor.motion, rig = ACT.rig || (ACT.rig = R.build(R.DEFAULT)), target = p.face < 0 ? -180 : 0;
+    ACT.simT += dt;
+    ACT.yaw += (target - ACT.yaw) * (1 - Math.exp(-dt / 0.05));
+    if (Math.abs(target - ACT.yaw) < 0.5) ACT.yaw = target;
+    const sp = Math.abs(p.vx), rec = M.IDLE.recovery;
+    ACT.exertion = sp > rec.runSpeed * PL.run ? Math.min(1, ACT.exertion + dt / rec.rise) : ACT.exertion * Math.exp(-dt / rec.tau);
+    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt };
+    const tplFeet = () => { const rt = R.fk(rig, R.ground(rig, { j: stand, yaw: ACT.yaw }, x, y, opts), opts), out = {};
+      for (const s of ['R', 'L']) { const a = rt.by['shank_' + s].e, gs = [rt.points['heel_' + s][0], rt.points['ball_' + s][0]].map(px => groundAt(px, y)).filter(g => g != null);
+        out[s] = gs.length ? [a[0], a[1] + Math.min(...gs) - y, a[2]] : a; }
+      return out; };
+    // idle <-> gait (0.6 m/s to start, below 0.3 m/s on the ground to stop); stopping: settling steps
+    if (ACT.mode === 'idle' && p.onGround && sp > 15) {
+      M.gaitStart(rig, ACT.gait, gin, ACT.lastFeet || tplFeet()); ACT.mode = 'gait'; ACT.anchors = null; ACT.settle = null;
+    } else if (ACT.mode === 'gait' && p.onGround && sp < 7.5) {
+      const tf = tplFeet(), an = {}, se = {}, dur = 0.28, steps = [];
+      for (const s of ['R', 'L']) { const f = ACT.gait.feet[s], off = Math.abs(f.ankle[0] - tf[s][0]);
+        if (!f.stance || off > 5) steps.push({ s, air: !f.stance, off }); else an[s] = f.ankle.slice(); }
+      steps.sort((a, b) => (b.air - a.air) || (b.off - a.off));
+      steps.forEach((k, i) => { an[k.s] = tf[k.s]; se[k.s] = { from: ACT.gait.feet[k.s].ankle.slice(), t: -i * 0.6 * dur, dur }; });
+      ACT.mode = 'idle'; ACT.anchors = an; ACT.settle = se;
+    }
+    let pose;
+    if (ACT.mode === 'gait') {
+      // (in the air the gait holds; the jump is phase 3)
+      pose = M.gait(rig, ACT.gait, p.onGround ? gin : Object.assign({}, gin, { x: ACT.gait.x != null ? ACT.gait.x : x, air: true }));
+      ACT.lastFeet = { R: ACT.gait.feet.R.ankle, L: ACT.gait.feet.L.ankle };
+    } else {
+      if (ACT.settle) for (const s in ACT.settle) ACT.settle[s].t += dt;
+      if (ACT.anchors && Math.abs((ACT.anchors.R[0] + ACT.anchors.L[0]) / 2 - x) > 12) { ACT.anchors = null; ACT.settle = null; }
+      if (!ACT.anchors && p.onGround) ACT.anchors = tplFeet();
+      pose = M.idle(rig, ACT.simT, { yaw: ACT.yaw, x, y, exertion: ACT.exertion, state: ACT.idle, cheat: ACT.cheat, anchors: ACT.anchors, settle: ACT.settle });
+      ACT.lastFeet = ACT.anchors || null;
+    }
+    // the turn: head, neck and chest lead (Khobkhun 2023)
+    const diff = target - ACT.yaw;
+    if (Math.abs(diff) > 0.5) {
+      const j = Object.assign({}, pose.j), add = (id, k, lim) => { const a = (j[id] || [0, 0, 0]).slice(); a[2] += Math.max(-lim, Math.min(lim, k * diff)); j[id] = a; };
+      add('head', 0.35, 40); add('neck', 0.3, 18); add('spine3', 0.15, 14); add('spine2', 0.1, 11);
+      pose = Object.assign({}, pose, { j });
+    }
+    const styled = Rock.actor.style.apply(rig, pose, ACT.style, dt, { base: stand, level: ACT.styleLevel });
+    ACT.lastPose = pose;
+    return Rock.actor.project.project(rig, R.fk(rig, styled, opts), { px: PROJ.px, py: PROJ.py, state: ACT.state });
+  }
+
+  // ------------------------------------------------------------ view
+  const cv = $('#view'), ctx = cv.getContext('2d');
+  const cam = { x: 0, y: FLOOR - 220, zoom: 3, follow: true };
+  let dpr = 1;
+  function resize() { dpr = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  window.addEventListener('resize', resize); resize();
+  const toWorld = (sx, sy) => [cam.x + sx / cam.zoom, cam.y + sy / cam.zoom];
+  function zoomAt(f, sx, sy) { const [wx, wy] = toWorld(sx, sy); cam.zoom = clamp(cam.zoom * f, 0.4, 20); cam.x = wx - sx / cam.zoom; cam.y = wy - sy / cam.zoom; }
+
+  // ------------------------------------------------------------ editing with the mouse
+  let tool = 'rect', draft = null, dragPan = null, mouse = [0, 0];
+  const TOOLS = ['rect', 'poly', 'free', 'erase', 'player'];
+  function setTool(t) { tool = t; draft = null; for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t); cv.style.cursor = t === 'erase' ? 'not-allowed' : t === 'player' ? 'copy' : 'crosshair'; }
+  for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
+  const inside = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  // Ramer-Douglas-Peucker simplification of a freehand outline
+  function simplify(pts, tol) {
+    if (pts.length < 3) return pts;
+    const d2seg = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l = vx * vx + vy * vy, t = l ? clamp(((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l, 0, 1) : 0; const dx = a[0] + t * vx - p[0], dy = a[1] + t * vy - p[1]; return dx * dx + dy * dy; };
+    let best = 0, idx = 0;
+    for (let i = 1; i < pts.length - 1; i++) { const d = d2seg(pts[i], pts[0], pts[pts.length - 1]); if (d > best) { best = d; idx = i; } }
+    if (best <= tol * tol) return [pts[0], pts[pts.length - 1]];
+    return simplify(pts.slice(0, idx + 1), tol).slice(0, -1).concat(simplify(pts.slice(idx), tol));
+  }
+  const area = p => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); };
+  const snap = v => $('#snap').checked ? Math.round(v) : Math.round(v * 4) / 4;
+  function finishPoly(pts) { if (pts.length >= 3 && area(pts) > 4) change(polys.concat([pts.map(([x, y]) => [snap(x), snap(y)])])); draft = null; }
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('mousedown', e => {
+    const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, [wx, wy] = toWorld(sx, sy);
+    if (e.button === 1 || e.button === 2) { dragPan = { sx, sy, cx: cam.x, cy: cam.y }; cam.follow = false; e.preventDefault(); return; }
+    if (e.button !== 0) return;
+    if (tool === 'rect') draft = { kind: 'rect', a: [wx, wy], b: [wx, wy] };
+    else if (tool === 'free') draft = { kind: 'free', pts: [[wx, wy]] };
+    else if (tool === 'poly') {
+      if (!draft) draft = { kind: 'poly', pts: [[wx, wy]] };
+      else { const f = draft.pts[0]; if (draft.pts.length >= 3 && Math.hypot(f[0] - wx, f[1] - wy) * cam.zoom < 10) finishPoly(draft.pts); else draft.pts.push([wx, wy]); }
+    } else if (tool === 'erase') {
+      for (let i = polys.length - 1; i >= 0; i--) if (inside(polys[i], wx, wy)) { change(polys.filter((_, k) => k !== i)); break; }
+    } else if (tool === 'player') { place(wx, wy); ACT.anchors = null; ACT.mode = 'idle'; }
+  });
+  window.addEventListener('mousemove', e => {
+    const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, [wx, wy] = toWorld(sx, sy);
+    mouse = [wx, wy];
+    if (dragPan) { cam.x = dragPan.cx - (sx - dragPan.sx) / cam.zoom; cam.y = dragPan.cy - (sy - dragPan.sy) / cam.zoom; return; }
+    if (draft && draft.kind === 'rect') draft.b = [wx, wy];
+    if (draft && draft.kind === 'free') { const l = draft.pts[draft.pts.length - 1]; if (Math.hypot(l[0] - wx, l[1] - wy) * cam.zoom > 4) draft.pts.push([wx, wy]); }
+  });
+  window.addEventListener('mouseup', e => {
+    if (dragPan) { dragPan = null; return; }
+    if (!draft) return;
+    if (draft.kind === 'rect') { const [a, b] = [draft.a, draft.b]; finishPoly(rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))); }
+    else if (draft.kind === 'free') {
+      // a closed outline: simplify the two halves split at the point farthest from the start
+      const pts = draft.pts, p0 = pts[0]; let far = 0, best = -1;
+      pts.forEach((q, i) => { const d = Math.hypot(q[0] - p0[0], q[1] - p0[1]); if (d > best) { best = d; far = i; } });
+      const tol = Math.max(0.5, 1.5 / cam.zoom), a = simplify(pts.slice(0, far + 1), tol), b = simplify(pts.slice(far).concat([p0]), tol);
+      finishPoly(a.slice(0, -1).concat(b.slice(0, -1)));
+    }
+  });
+  cv.addEventListener('dblclick', () => { if (draft && draft.kind === 'poly') { draft.pts.pop(); finishPoly(draft.pts); } });
+  cv.addEventListener('wheel', e => { const r = cv.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); e.preventDefault(); }, { passive: false });
+
+  // ------------------------------------------------------------ buttons
+  $('#undo').onclick = () => { if (history.length) { polys = JSON.parse(history.pop()); rasterise(); save(); } };
+  $('#reset').onclick = () => change(defaultCourse());
+  $('#clear').onclick = () => change([[[0, FLOOR], [W, FLOOR], [W, H], [0, H]]]);
+  $('#export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(polys)], { type: 'application/json' })); a.download = 'course.json'; a.click(); };
+  $('#import').onclick = () => $('#file').click();
+  $('#file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { const p = JSON.parse(t); if (Array.isArray(p)) change(p); }); e.target.value = ''; };
+  $('#follow').onclick = () => { cam.follow = true; };
+  let rate = 1;
+  for (const b of document.querySelectorAll('[data-rate]')) b.onclick = () => { rate = +b.dataset.rate; for (const o of document.querySelectorAll('[data-rate]')) o.classList.toggle('on', o === b); };
+  let paused = false;
+  $('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused ? 'Play' : 'Pause'; };
+  $('#maxv').oninput = e => { PL.run = +e.target.value * 25; $('#maxvOut').textContent = (+e.target.value).toFixed(1) + ' m/s'; };
+  $('#sty').oninput = e => { ACT.styleLevel = +e.target.value; $('#styOut').textContent = (+e.target.value).toFixed(2); };
+
+  // ------------------------------------------------------------ keyboard
+  const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', KeyZ: 'jump', KeyK: 'jump' };
+  window.addEventListener('keydown', e => {
+    if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+    if (e.code === 'Space') { if (!keys.jump) { keys.jump = true; if (player) player.buf = PL.buffer; } e.preventDefault(); return; }
+    if (e.key === 'Shift') { keys.walk = true; return; }
+    const k = KEYMAP[e.code];
+    if (k) { if (k === 'jump' && !keys.jump && player) player.buf = PL.buffer; keys[k] = true; cam.follow = true; e.preventDefault(); return; }
+    if (e.code === 'KeyR') { spawn(); ACT.anchors = null; ACT.mode = 'idle'; }
+    else if (e.code === 'Escape') draft = null;
+    else if (e.code === 'Enter' && draft && draft.kind === 'poly') finishPoly(draft.pts);
+    else if (e.code === 'Backspace' && draft && draft.kind === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; e.preventDefault(); }
+    else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) $('#undo').click();
+    else if (e.code === 'KeyP') $('#pause').click();
+    else if (e.code === 'Digit1') setTool('rect'); else if (e.code === 'Digit2') setTool('poly'); else if (e.code === 'Digit3') setTool('free');
+    else if (e.code === 'Digit4') setTool('erase'); else if (e.code === 'Digit5') setTool('player');
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space') { keys.jump = false; return; }
+    if (e.key === 'Shift') { keys.walk = false; return; }
+    const k = KEYMAP[e.code]; if (k) keys[k] = false;
+  });
+  window.addEventListener('blur', () => { keys.left = keys.right = keys.jump = keys.walk = false; });
+
+  // ------------------------------------------------------------ loop
+  let lastT = 0, acc = 0;
+  function frame(t) {
+    const real = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0); lastT = t;
+    const dt = paused ? 0 : real * rate;
+    acc += dt;
+    while (acc >= STEP) { player.px = player.x; player.py = player.y; step(STEP); acc -= STEP; }
+    const a = acc / STEP;
+    player.rx = player.px + (player.x - player.px) * a; player.ry = player.py + (player.y - player.py) * a;
+    const vw = cv.width / dpr / cam.zoom, vh = cv.height / dpr / cam.zoom;
+    if (cam.follow) { const k = 1 - Math.exp(-7.7 * real); cam.x += (player.rx - vw / 2 - cam.x) * k; cam.y += (player.ry - PL.h / 2 - vh * 0.6 - cam.y) * k; }
+    const proj = animate(dt);
+    draw(proj);
+    requestAnimationFrame(frame);
+  }
+  function draw(proj) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#18242c'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const s = cam.zoom * dpr;
+    ctx.setTransform(s, 0, 0, s, -cam.x * s, -cam.y * s);
+    // grid: 1 m (25 u)
+    const x0 = Math.floor(cam.x / 25) * 25, x1 = cam.x + cv.width / s, y0 = Math.floor(cam.y / 25) * 25, y1 = cam.y + cv.height / s;
+    ctx.lineWidth = 1 / s; ctx.strokeStyle = '#22323c'; ctx.beginPath();
+    for (let x = x0; x < x1; x += 25) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+    for (let y = y0; y < y1; y += 25) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+    ctx.stroke();
+    ctx.strokeStyle = '#4a5a64'; ctx.strokeRect(0, 0, W, H);
+    // obstacles
+    ctx.beginPath();
+    for (const p of polys) { if (p.length < 3) continue; ctx.moveTo(p[0][0], p[0][1]); for (const q of p) ctx.lineTo(q[0], q[1]); ctx.closePath(); }
+    ctx.fillStyle = '#6d6252'; ctx.fill('nonzero');
+    ctx.lineWidth = 1.2 / s; ctx.strokeStyle = '#a89878'; ctx.stroke();
+    // draft
+    if (draft) {
+      ctx.lineWidth = 1.5 / s; ctx.strokeStyle = '#ffd24a'; ctx.fillStyle = 'rgba(255,210,74,0.15)'; ctx.beginPath();
+      const pts = draft.kind === 'rect' ? rect(draft.a[0], draft.a[1], draft.b[0], draft.b[1]) : draft.kind === 'poly' ? draft.pts.concat([mouse]) : draft.pts;
+      ctx.moveTo(pts[0][0], pts[0][1]); for (const q of pts) ctx.lineTo(q[0], q[1]); if (draft.kind !== 'poly') ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    // the player
+    if ($('#box').checked) { ctx.lineWidth = 1 / s; ctx.strokeStyle = '#e8523f'; ctx.strokeRect(player.rx - PL.w / 2, player.ry - PL.h, PL.w, PL.h); }
+    Rock.render.actor.draw(ctx, proj, { light: null, outline: Math.max(0.12, 0.9 / s) });
+    // status
+    const g = ACT.gait.params;
+    $('#hud').textContent = (Math.abs(player.vx) / 25).toFixed(1) + ' m/s  ' + ACT.mode + (ACT.mode === 'gait' && g ? (g.run ? ' (run)' : ' (walk)') : '') +
+      (player.onGround ? '' : '  in the air') + '   ' + polys.length + ' obstacles';
+  }
+
+  spawn(); setTool('rect');
+  window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, solidAt, cam };
+  requestAnimationFrame(frame);
+})();

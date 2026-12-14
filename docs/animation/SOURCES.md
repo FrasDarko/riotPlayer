@@ -1,0 +1,206 @@
+# Sources used by the implementation
+
+Which scientific source each part of the player animation code uses. **Only sources whose numbers, algorithms or
+rules are actually in the code are listed**; the wider literature is in [research_report.md](research_report.md) and
+[notes/](notes/). Keep this file current: add a source when code starts using it, remove it when the code stops.
+
+Tags: **[M]** measured / stated in the source, **[D]** our derivation from it (scaling, geometry, estimate),
+**[W]** weak (secondary copy, preprint, textbook, thesis, small sample). Status: **in use** or **in development** (code
+not yet committed or not yet passing its checks).
+
+## Skeleton: `src/actor/rig.js` (`DEFAULT`, `selfTest`) - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| Gordon et al. 2014 (ANSUR II) | Joint heights between landmarks at 175 cm (regression): ankle 6.7 (lateral malleolus), knee 48.1 (mid-patella - 1 [D]), hip 91.8 (trochanterion [D]), C7 150.7, shoulder 141.2 (acromion - 3 [D]) -> thigh 43.7, shank 41.4, trunk 58.9, neck + head 24.3; foot length 26.3, foot / heel / bimalleolar breadths; limbs drawn as sections from girths (biceps, forearm, wrist, thigh at the gluteal furrow, above the knee, calf, ankle) and the deltoid reach from the bideltoid breadth, hand breadth; torso sections (hip, waist, bust, acromion breadths and depths); head breadth and length [M] (section positions, face, palm thickness [D]) | `DEFAULT.bones` lengths, `limbs`, `radii`, `torso`, `head`, `foot`, `toes`; landmark self test |
+| de Leva 1996 | Segment mass fractions and centres of mass (female) [M]; arm lengths (upper arm 27.7, forearm 26.7, wrist to 3rd knuckle 7.9) [M, lengths W]; the trunk split into lower / middle / upper thirds [D] | `DEFAULT.bones` `mass`, `com`, arm `at` / `to` |
+| Hara et al. 2016 | Hip joint centres 17.4 cm apart (leg-length equations) [D] | `thigh.at` (±8.7 cm) |
+| Soucie et al. 2011 | Female joint ranges of motion: hip, knee, ankle, shoulder, elbow, forearm [M] | `dof` limits |
+| White & Panjabi 1978 | Spine range of motion per region, split across the rig's spine joints [W, D] | `spine1`-`3`, `neck`, `head` limits |
+| Ludewig et al. 2009 | Clavicle follows arm elevation: from 30 deg, +6 deg elevation (x3 for the missing scapula [D]) and 16 deg retraction up to full elevation [M] | `DEFAULT.rhythm`, `fk` |
+| Russell 2010 | Bat balance point (56 cm, scaled from a 34-in ash bat [D]) | `DEFAULT.props.bat.com` |
+
+## Rotations and joint limits: `src/actor/math.js`, `src/actor/rig.js` - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| Shoemake 1985 | Quaternion slerp | `Q.slerp` |
+| Grassia 1998 | Exponential map (rotation vectors) for joint parameters; swing limited by an ellipse, twist separately | `Q.exp`, `Q.log`, `paramsToQuat`, `clampParams` |
+| Dobrowolski 2015 | Swing-twist decomposition [W, preprint] | `Q.swingTwist`, `Q.twistAngle` |
+
+## Projection and depth order: `src/actor/project.js` - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| McCann & Pollard 2009 | Layer order decided locally where parts overlap, not by one global order (our reduction: z at the overlap point, topological sort, hysteresis [D]) | `project` depth order |
+
+## Inverse kinematics: `src/actor/ik.js` - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| Tolani, Goswami & Badler 2000 | Analytic two-bone limb IK (law of cosines) steered by a pole / swivel direction [M via survey, construction W] | `twoBone` |
+
+## Idle, phase 2a: `src/actor/motion.js` (`IDLE`, `idle`) - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| Winter 1995 | Mechanisms: ankle strategy for antero-posterior sway (inverted pendulum about the ankles), hip load / unload for medio-lateral shifts [S] | `idle` sway and weight shift |
+| Santos & Duarte 2016 (public data set) | Sway: centre-of-mass rms 4.7 mm for women >= 168 cm -> 0.28 deg; frequencies 0.20 Hz median, 80 % below 0.47 Hz [our computation from the data] | `IDLE.sway` |
+| Duarte & Zatsiorsky 2000 | About two postural changes per minute in prolonged standing -> 30 s interval [M] | `IDLE.shift.interval` |
+| Duarte & Zatsiorsky 1999 | Medio-lateral centre-of-pressure shifts of ~22 mm -> pelvis shift [M] | `IDLE.shift.pelvis` |
+| Prado-Rico & Duarte 2019 | Two preferred load modes, ~50/50 and ~90/10 (hip-shot), women more asymmetric -> levels and their shares [M, D] | `IDLE.shift.levels` |
+| Mendes et al. 2020 | Women at rest: 16.7 breaths/min, inspiratory duty cycle 0.41; more upper rib cage breathing than men [M] | `IDLE.breath.rateRest`, `inspShare`, `chestAP` |
+| Blackie et al. 1991 | 36 breaths/min at the end of maximal exercise [M] | `IDLE.breath.rateMax` |
+| Kaneko & Horie 2012 | Quiet breathing moves the chest wall less than a third of deep breathing -> depth x3 after exertion [M abstract, D] | `IDLE.breath.depthMax` |
+| Takashima et al. 2017 | Chest wall per tidal breath: upper chest 1.9 mm, lower rib cage 2.8 mm, lateral 1.0 mm [M, seated men] | `IDLE.breath.chestAP`, `chestLat` |
+| Attali et al. 2019 | Thoracic kyphosis -5 deg at maximal inspiration -> ~1 deg per quiet breath [M, D] | `IDLE.breath.spineExt` |
+| Glaister et al. 2012 | Ventilation recovery time constant ~92 s after a sprint [M] | `IDLE.recovery.tau` |
+
+## Gait, phase 2b: `src/actor/motion.js` (`GAIT`, `gaitParams`, `gait`, `gaitStart`) - in development (walking passes all its self tests; open: running toe dips 0.33-0.37 cm at 3.5-6 m/s, the walking centre-of-mass bob at 1.6 m/s, 7.7 vs 4.8 cm)
+
+| Source | Used for | Where |
+|---|---|---|
+| Bruderlin & Calvert 1989 | Walking step frequency from speed and stature (sf = sqrt(60 v / (0.004 H))) [M] | `GAIT.walk.k`, `gaitParams` |
+| (method) | The stance angles at contact, mid-stance and toe-off (measured at one speed per gait) are scaled in the thigh, with the knee flexion kept, so that the leg's excursion plus the foot's roll covers the measured stance share x the stride; the pelvis height follows the stance leg's angles [D] | `gait` |
+| Johansen 2009 | Phase driven by the distance travelled; the next footprint re-predicted from the current velocity every frame until the foot lands; pelvis height limited by the stance leg's reach [M, thesis] | `gait` |
+| Thorstensson & Roberthson 1987; Hreljac 1993; Kram, Domingo & Ferris 1997 | Walk -> run at 2.1 m/s, back at 1.9 m/s (Froude ~0.5) [M] | `GAIT.switchUp`, `switchDown` |
+| Cavanagh & Kram 1989 | Running stride frequency ~1.40 Hz at 3.2-4.1 m/s [W, secondary] | `GAIT.run.freq` |
+| Nilsson & Thorstensson 1987 | Stride frequency ~1.95 Hz at 8 m/s [M] | `GAIT.run.freq` |
+| Weyand et al. 2010 | Ground contact 0.11 s at top speed -> stride frequency 2.17 Hz at 9.5 m/s [M, D] | `GAIT.run.freq` |
+| Novacheck 1998 | Joint angles at contact and at peak swing knee flexion (walk 1.2, run 3.2, sprint 3.9 m/s), stance shares 0.39 / 0.365, pelvic tilt (walk ~11, run ~17-22, sprint ~19-24 deg) and its wave ranges, ankle plantarflexion at toe-off, heel contact at 3.2 / forefoot at 3.9 m/s [M, digitised] | `GAIT.*.ic`, `swingPeak`, `run.duty`, `tilt`, `swingPlantar`, `strikePitch` |
+| Moissenet et al. 2019 | Walking key angles of a woman as functions of speed (regressions): hip at foot strike 27.7 + 6.8 / (m/s), hip at foot off -4.6 - 9.9, knee at foot off 34.8 - 4.1, swing knee peak 55.3 + 7.2 at 72.6 % - 2.5, foot off (stance share) 62.3 % - 7.3, mid-stance hip 3.2; foot flat at 6.2 %; peak hip extension -11.7 - 5.7 -> hip extension limit 25 [M, D] | `GAIT.walk.moissenet`, `walkAngles`, `gaitParams`, `GAIT.walk.heelRocker`, `rig.js` thigh limit |
+| Chatzilazaridis et al. 2024 | Female sprinters at 7.8 m/s: leg 14 deg ahead and knee 31 deg at touchdown, swing knee 146 deg, 0.11 s contacts at 4.0 steps/s [M] | `GAIT.run.ic`, `swingPeak`, `run.duty` |
+| Altman & Davis 2012 | Foot strike angle: rearfoot strike > 8 deg; women 20-29 y land walking at 20 deg and leave at ~70 deg [M, via the note] | `GAIT.*.strikePitch`, `walk.toeOffPitch` |
+| Lake & Smith 2016 | Sprint first-MTP (toe) range 38-47 deg [M] | `GAIT.run.toeMax` |
+| Kovše et al. 2025 | Female running pelvis: rotation range 14.2-17.0 deg, obliquity ~14-16.5 -> amplitudes [M] | `GAIT.run.pelvisYaw`, `obliquity` |
+| Schache et al. 2002 | The lumbar spine counteracts pelvic obliquity and tilt (r = -0.84) [M] | `gait` spine side bend, lumbar tilt |
+| Yang 2012 (thesis; Yang et al. 2013) | Women's walking pelvis rotation range 11 deg at 0.40 m/s, 19 at 1.47 -> amplitudes 5.5 -> 9.5 [M, W thesis] | `GAIT.walk.pelvisYaw` |
+| Huthwelker et al. 2023 | Pelvis rotation most forward on the leading side at ~4 % of the cycle; spinal counter-rotation mostly mid / upper thoracic [M] | `GAIT.walk.yawPhase`, `gait` twist split |
+| Smith, Lelas & Kerrigan 2002 | Women's pelvic obliquity range 9.4 deg -> amplitude 4.7 [M, W abstract] | `GAIT.walk.obliquity` |
+| Molina-Rueda et al. 2014 | The trailing side drops in loading response (0-10 % of the cycle) [M] | `GAIT.walk.oblPhase` |
+| Chung et al. 2010 | Thorax rotation 6.9 deg in space, 13.7 relative to the pelvis at 1.2 m/s -> thorax in space ~0.37 x the pelvis, opposite [M, D] | `GAIT.walk.thoraxSpace`, `gait` twist |
+| Kahn et al. 2019 | Women walking 1.27 m/s overground: shoulder flexion mean 4, range 24.5; elbow mean 12, range 28 [M] | `GAIT.walk.armMean`, `armAmp`, `elbow`, `elbowAmp` |
+| Kim et al. 2025 | Shoulder swing range +6 deg per m/s (25 -> 30 from 1.17 to 2.0 m/s, men) [M] | `GAIT.walk.armAmp` (speed slope) |
+| Wagenaar & van Emmerik 2000 | Arms swing 1:1 with the stride above 0.8 m/s [M] | `gait` arm swing |
+| Clark, Meng & Stearne 2020 | Running knee drive: peak thigh flexion 0.102 v + 0.273 rad (40 runners, 20 F); women 53.2 deg at 7.06, 60.6 at 8.06 m/s; peak ~75-80 % of the stride [M] -> swing keys at 7.8 and 9.5 m/s [D] | `GAIT.run.swingKeys` |
+| Yegian et al. 2019 | Running elbow mean 92 deg; the arm most forward at the other foot's contact; the elbow starts to extend there [M] | `GAIT.run.elbow`, `elbowAmp`, `gait` arm phase |
+| Macadam et al. 2018 (review): Mann & Herman 1985, Lockie et al. 2003 | Shoulder range ~50 deg at 4-6 m/s (acceleration), 118-135 at ~10 m/s; elbow range 67-84 at top speed [W, via review] -> amplitude tables [D] | `GAIT.run.armAmp`, `elbowAmp` |
+| Otsuka et al. 2016 | Standing start: arm swing +45 / -51 deg (centred a little behind); first-stance centre-of-mass lean 25.5 deg vs atan(a / g) 27 [M] | `GAIT.run.armMean`, `GAIT.accTrunk` |
+| Pontzer et al. 2009 | Running shoulder-girdle yaw 23.75 deg at 3 m/s, 17.5 with 1.2 kg per arm (-26 %); head yaw 6.1 deg (0.26 x the shoulders); shoulders ~74-94 deg behind the pelvis [M] -> thorax yaw +-8.7, the loaded arms' factors [D] | `GAIT.run.thoraxYaw`, `thoraxPhase`, `headShare`, `GAIT.bottleArm` |
+| Novacheck 1998 (running pelvis) | The swing side of the pelvis most forward at mid-swing; the opposite shoulder forward when the swing leg is most forward [M] | `GAIT.run.yawPhase`, `thoraxPhase` |
+| Saunders et al. 2005 | Peak lumbo-pelvic rotation before foot strike in running [W, abstract] | `GAIT.run.yawPhase` |
+| Folland et al. 2017 | Running trunk 10.3 deg more flexed than standing at 2.8-3.3 m/s (97 runners, 47 F), trunk pitch range 5.5 deg [M] | `GAIT.run.lean`, `trunkWave` |
+| Paradisis et al. 2019; Nagahara et al. 2014 | Top-speed trunk lean 9-11 deg at contact, 6-7 at toe-off; upper trunk 14, lower 5 [M] -> 9 [D]; the trunk 45-73 deg in the first steps from blocks [M] | `GAIT.run.lean`, `GAIT.accTrunk` |
+| (method) | The running swing's late keys move with the stance-scaled contact pose; a 6 cm clearance over the second half of the running swing, gone at contact (the foot comes down instead of skimming the ground); the trunk lean through a critically damped spring and at most 30 deg running (a trunk-only lean of 49 read as folding into the ground) [D] | `modeSetup` keys, `GAIT.run.clear`, `GAIT.leanFwd`, `leanOmega` |
+| Cejudo-Alba et al. 2026 | Women's running vertical oscillation 8.25 / 6.97 / 5.60 cm at 2.49 / 3.25 / 3.81 m/s [M] | gait self test reference (`GAIT.run.bob`) |
+| Kugler & Janshen 2010 | Push direction vs body lean r = 0.93 -> lean = atan(filtered acceleration / g) [M, D] | `gait` lean |
+| Orendurff et al. 2004 | Walking centre-of-mass bob 2.7 cm at 0.7 m/s, 4.8 cm at 1.6 m/s [M] | gait self test |
+| Perry & Burnfield 2010 | Heel, ankle and forefoot rockers of the stance phase [W, textbook] | `gait` `stanceFoot` |
+| Novacheck 1998 (dorsiflexion) | The heel rises when the ankle reaches its stance dorsiflexion peak: walking +12 to +14.7 -> 15, running +29.8 -> 30; the ankle limit is 30 (loaded, knee flexed) [M] | `GAIT.*.dfMax`, `rig.js` foot limit |
+
+The hip extension limit is 25 deg (not Soucie's passive 18.1): Moissenet's female walking hip extension of -11.7 deg (lab)
+at 1.4 m/s, -5.7 per m/s, with the ~11 deg pelvic offset gives ~23 deg from standing [D from M] - `rig.js` thigh limit.
+
+## Terrain, phase 2c: `src/actor/motion.js` (`GAIT.foothold`, `footholdAt`, `envelopeAt`, `gait`) - in development
+
+The gait asks the level one generic question, `input.ground(x, yNear)` (the top of the ground below x, or none), so it
+works on any terrain the game supplies. The rules below are mostly our own [D]; only the ground alignment and the
+footprint prediction come from a source. Checked on synthetic ground (`quality.js` `TERRAINS`: steps, slopes up to 25
+deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
+
+| Source | Used for | Where |
+|---|---|---|
+| Johansen 2009 | Feet aligned with the ground below them; the next footprint re-predicted every frame from the current speed [M, thesis] | `footholdAt`, `gait` swing |
+| (method) | Footprint search (shifts up to +-20 cm) for heel and ball on the ground, slope at most 25 deg (the ankle's 30 deg dorsiflexion minus a margin), nothing under the foot above its line, toes supported; the swing floor as an envelope of the ground (k = 1.2 per cm, +-24 cm) so risers and edges become steep ramps; the support level as the line between the planted foot and the next footprint, followed by a critically damped spring with the line's slope fed forward; the swing foot dorsiflexes before it is lifted [D] | `GAIT.foothold`, `envelopeAt`, `gait` |
+| Novacheck 1998 (dorsiflexion), rig foot limit | A heel rise also when the footprint's slope adds to the shank's inclination; an early toe-off when even the full push-off would over-dorsiflex the ankle [M, D] | `gait` `heelRise`, push-off |
+
+## Game integration: `src/playground.js` (`animate`, `groundAt`; first in the rock-terrain demo's `app.js`) - in development
+
+| Source | Used for | Where |
+|---|---|---|
+| Khobkhun & Thanakamchokchai 2023 | Women's standing 180 deg turns: head first, thorax +20 ms, pelvis +70-105 ms, feet +165-190 ms -> the head, neck and chest lead the body's turn (the shares and limits are ours) [M, D] | `animate` turn lead |
+| (method) | Stopping: a foot in the air, or a planted foot more than 20 cm from the standing position, steps there (0.28 s, one after the other, overlapping 40 %) [D] | `animate` settling steps |
+
+## Quality checks: `src/actor/quality.js` - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| Balasubramanian et al. 2012, 2015 | SPARC, the spectral arc length of a speed profile (fluidity); reaching ~ -1.6 [M] | `sparc` |
+| Hogan & Sternad 2009 | LDLJ, the log dimensionless jerk (catches pops that SPARC does not) [M] | `ldlj` |
+| (method) | Synthetic terrains and the terrain measures: penetration (the shorter of vertical and horizontal depth), hover of a planted pivot [D] | `TERRAINS`, `scenario` |
+
+## Style layer: `src/actor/style.js` - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| Lasseter 1987 | Follow-through and overlapping action; exaggeration [principles] | `apply` springs, exaggeration |
+| Neff & Fiume 2002, 2003 | Tension (low stiffness: lag and overshoot), succession (outer joints start later), amplitude edits; the spring frequencies, damping ratios and the 0.3 exaggeration are our choices [D] | `STYLE`, `apply` |
+
+## References (only those used above)
+
+- Altman AR, Davis IS (2012). A kinematic method for footstrike pattern detection in barefoot and shod runners. Gait Posture 35(2). https://doi.org/10.1016/j.gaitpost.2011.10.356 [as reported in notes/gait_joint_angles.md]
+- Attali V et al. (2019). Front Physiol 10:441. https://doi.org/10.3389/fphys.2019.00441
+- Balasubramanian S, Melendez-Calderon A, Burdet E (2012). A robust and sensitive metric for quantifying movement smoothness. IEEE Trans Biomed Eng 59(8). https://doi.org/10.1109/TBME.2011.2179545
+- Balasubramanian S, Melendez-Calderon A, Roby-Brami A, Burdet E (2015). On the analysis of movement smoothness. J NeuroEng Rehabil 12:112. https://doi.org/10.1186/s12984-015-0090-9
+- Blackie SP et al. (1991). Chest 100:136-142. https://doi.org/10.1378/chest.100.1.136
+- Bruderlin A, Calvert TW (1989). Goal-directed, dynamic animation of human walking. SIGGRAPH '89. https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/bruderlin89.pdf
+- Cavanagh PR, Kram R (1989). Stride length in distance running: velocity, body dimensions, and added mass effects. Med Sci Sports Exerc 21(4). https://vivo.colorado.edu/display/pubid_105215 [W]
+- Cejudo-Alba R, Borras-Boix X, Albiach JP, Martinez-Gramage J (2026). Sex differences in speed-related running mechanics using IMU in runners. Transl Sports Med. https://doi.org/10.1155/tsm2/6892376
+- Chatzilazaridis I et al. (2024). Effects of age and sex on the kinematics of the sprinting technique in the maximum velocity phase. Appl Sci 14(14):6057. https://doi.org/10.3390/app14146057
+- Chung CY, Park MS, Lee SH, Kong SJ, Lee KM (2010). Kinematic aspects of trunk motion and gender effect in normal adults. J NeuroEng Rehabil 7:9. https://doi.org/10.1186/1743-0003-7-9
+- Clark KP, Meng CR, Stearne DJ (2020). 'Whip from the hip': thigh angular motion, ground contact mechanics, and running speed. Biol Open 9:bio053546. https://doi.org/10.1242/bio.053546
+- de Leva P (1996). Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters. J Biomech 29(9):1223-1230. https://doi.org/10.1016/0021-9290(95)00178-6
+- Dobrowolski P (2015). Swing-twist decomposition in Clifford algebra. arXiv:1506.05481. https://arxiv.org/abs/1506.05481 [W]
+- Duarte M, Zatsiorsky VM (1999). Patterns of center of pressure migration during prolonged unconstrained standing. Motor Control 3(1):12-27. https://doi.org/10.1123/mcj.3.1.12
+- Duarte M, Zatsiorsky VM (2000). On the fractal properties of natural human standing. Neurosci Lett 283:173-176. https://doi.org/10.1016/S0304-3940(00)00960-5
+- Folland JP, Allen SJ, Black MI, Handsaker JC, Forrester SE (2017). Running technique is an important component of running economy and performance. Med Sci Sports Exerc 49(7):1412-1423. https://doi.org/10.1249/MSS.0000000000001245
+- Glaister M, Pattison JR, Dancy B, McInnes G (2012). J Strength Cond Res 26:2850-2857. https://doi.org/10.1519/JSC.0b013e3182430198
+- Gordon CC et al. (2014). 2012 Anthropometric Survey of U.S. Army Personnel: Methods and Summary Statistics. NATICK/TR-15/007. https://tools.openlab.psu.edu/publicData/ANSURII-TR15-007.pdf ; data https://tools.openlab.psu.edu/publicData/ANSUR_II_FEMALE_Public.csv
+- Grassia FS (1998). Practical parameterization of rotations using the exponential map. J Graphics Tools 3(3). https://doi.org/10.1080/10867651.1998.10487493
+- Hara R, McGinley J, Briggs C, Baker R, Sangeux M (2016). Predicting the location of the hip joint centres, impact of age group and sex. Sci Rep 6:37707. https://doi.org/10.1038/srep37707
+- Hogan N, Sternad D (2009). Sensitivity of smoothness measures to movement duration, amplitude, and arrests. J Mot Behav 41(6). https://doi.org/10.3200/35-09-004-RC
+- Hreljac A (1993). Preferred and energetically optimal gait transition speeds in human locomotion. Med Sci Sports Exerc 25:1158-1162. https://doi.org/10.1249/00005768-199310000-00012
+- Huthwelker J, Konradi J, Wolf C, et al. (2023). Reference values and functional descriptions of transverse plane spinal dynamics during gait based on surface topography. Hum Mov Sci 88:103054. https://doi.org/10.1016/j.humov.2022.103054
+- Johansen RS (2009). Automated Semi-Procedural Animation for Character Locomotion. MSc thesis, Aarhus University. http://runevision.com/thesis/rune_skovbo_johansen_thesis.pdf [W, thesis]
+- Kahn MB, Clark RA, Williams G, et al. (2019). The nature and extent of upper limb associated reactions during walking in people with acquired brain injury. J NeuroEng Rehabil. https://doi.org/10.1186/s12984-019-0637-2
+- Kaneko H, Horie J (2012). Breathing movements of the chest and abdominal wall in healthy subjects. Respir Care 57:1442-1451. https://doi.org/10.4187/respcare.01655
+- Khobkhun F, Thanakamchokchai J (2023). Biological sex-related differences in whole-body coordination during standing turns in healthy young adults. Sci Rep. https://doi.org/10.1038/s41598-023-49201-2
+- Kim, Hwang, Jung, Mo (2025). Kinematic analysis of dynamic coactivation during arm swing at the shoulder and elbow joints. Appl Sci 15(12):6593. https://doi.org/10.3390/app15126593
+- Kovše et al. (2025). Pelvis kinematics of female recreational runners. Front Sports Act Living. https://doi.org/10.3389/fspor.2025.1721641
+- Kram R, Domingo A, Ferris DP (1997). Effect of reduced gravity on the preferred walk-run transition speed. J Exp Biol 200:821. https://doi.org/10.1242/jeb.200.4.821
+- Kugler F, Janshen L (2010). Body position determines propulsive forces in accelerated running. J Biomech 43(2):343-348. https://doi.org/10.1016/j.jbiomech.2009.07.041
+- Lake MJ, Smith G (2016). The influence of sprint spike bending stiffness on sprinting performance and metatarsophalangeal joint function. Footwear Science 8(2):109-118. https://doi.org/10.1080/19424280.2016.1143038
+- Lasseter J (1987). Principles of traditional animation applied to 3D computer animation. SIGGRAPH '87. https://doi.org/10.1145/37401.37407
+- Ludewig PM et al. (2009). Motion of the shoulder complex during multiplanar humeral elevation. J Bone Joint Surg Am 91(2):378-389. https://pmc.ncbi.nlm.nih.gov/articles/PMC2657311
+- Macadam P, Cronin JB, Uthoff AM, Johnston M, Knicker AJ (2018). Role of arm mechanics during sprint running: a review. Strength Cond J 40(5):14-23. https://doi.org/10.1519/SSC.0000000000000391 (Mann & Herman 1985, Lockie et al. 2003 read through it) [W, review]
+- McCann J, Pollard N (2009). Local layering. ACM TOG 28(3). https://doi.org/10.1145/1531326.1531390
+- Mendes LPS et al. (2020). Braz J Phys Ther 24:240-248. https://doi.org/10.1016/j.bjpt.2019.02.007
+- Moissenet F, Leboeuf F, Armand S (2019). Lower limb sagittal gait kinematics can be predicted based on walking speed, gender, age and BMI. Sci Rep 9:9510. https://doi.org/10.1038/s41598-019-45397-4
+- Molina-Rueda F et al. (2014). Thorax, pelvis and hip pattern in the frontal plane during walking in unilateral transtibial amputees. Braz J Phys Ther 18(3):252-258. https://doi.org/10.1590/bjpt-rbf.2014.0032
+- Nagahara R, Matsubayashi T, Matsuo A, Zushi K (2014). Kinematics of transition during human accelerated sprinting. Biol Open 3:689-699. https://doi.org/10.1242/bio.20148284
+- Neff M, Fiume E (2002). Modeling tension and relaxation for computer animation. SCA 2002. https://doi.org/10.1145/545261.545275
+- Neff M, Fiume E (2003). Aesthetic edits for character animation. SCA 2003. https://www.cs.ucdavis.edu/~neff/papers/AestheticEdits.pdf
+- Nilsson J, Thorstensson A (1987). Adaptability in frequency and amplitude of leg movements during human locomotion at different speeds. Acta Physiol Scand. https://doi.org/10.1111/j.1748-1716.1987.tb08045.x
+- Novacheck TF (1998). The biomechanics of running. Gait Posture 7(1):77-95. https://doi.org/10.1016/S0966-6362(97)00038-6
+- Orendurff MS et al. (2004). The effect of walking speed on center of mass displacement. J Rehabil Res Dev 41(6A). https://doi.org/10.1682/jrrd.2003.10.0150
+- Otsuka M, Ito T, Honjo T, Isaka T (2016). Scapula behavior associates with fast sprinting in first accelerated running. SpringerPlus 5:682. https://doi.org/10.1186/s40064-016-2291-5
+- Paradisis GP, Bissas A, Pappas P, et al. (2019). Sprint mechanical differences at maximal running speed: effects of performance level. J Sports Sci 37(17):2026-2036. https://doi.org/10.1080/02640414.2019.1616958
+- Perry J, Burnfield JM (2010). Gait Analysis: Normal and Pathological Function, 2nd ed. SLACK. [W, textbook]
+- Pontzer H, Holloway JH, Raichlen DA, Lieberman DE (2009). Control and function of arm swing in human walking and running. J Exp Biol 212:523-534. https://doi.org/10.1242/jeb.024927
+- Prado-Rico JM, Duarte M (2019). Motor Control 23:553-565. https://doi.org/10.1123/mc.2018-0081
+- Russell D (2010). Swing weights of baseball and softball bats. The Physics Teacher 48:471-474. https://www.acs.psu.edu/drussell/bats/Papers/TPT-October2010.pdf
+- Santos DA, Duarte M (2016). A public data set of human balance evaluations. PeerJ 4:e2648. https://doi.org/10.7717/peerj.2648 ; data https://doi.org/10.13026/C2WW2W
+- Saunders SW, Schache A, Rath D, Hodges PW (2005). Changes in three dimensional lumbo-pelvic kinematics and trunk muscle activity with speed and mode of locomotion. Clin Biomech 20:784-793. [W, abstract]
+- Schache AG et al. (2002). Three-dimensional angular kinematics of the lumbar spine and pelvis during running. Hum Mov Sci 21. https://doi.org/10.1016/s0167-9457(02)00080-5
+- Shoemake K (1985). Animating rotation with quaternion curves. SIGGRAPH '85. https://doi.org/10.1145/325165.325242
+- Smith LK, Lelas JL, Kerrigan DC (2002). Gender differences in pelvic motions and center of mass displacement during walking: stereotypes quantified. J Womens Health Gend Based Med 11(5):453-458. [W, abstract]
+- Soucie JM et al. (2011). Range of motion measurements: reference values and a database for comparison studies. Haemophilia 17(3):500-507. https://pubmed.ncbi.nlm.nih.gov/21070485/
+- Takashima S et al. (2017). J Phys Ther Sci 29:29-34. https://doi.org/10.1589/jpts.29.29
+- Thorstensson A, Roberthson H (1987). Adaptations to changing speed in human locomotion: speed of transition between walking and running. Acta Physiol Scand 131. https://doi.org/10.1111/j.1748-1716.1987.tb08228.x
+- Tolani D, Goswami A, Badler NI (2000). Real-time inverse kinematics techniques for anthropomorphic limbs. Graphical Models 62(5):353-388. https://doi.org/10.1006/gmod.2000.0528
+- Wagenaar RC, van Emmerik REA (2000). Resonant frequencies of arms and legs identify different walking patterns. J Biomech 33. https://doi.org/10.1016/s0021-9290(00)00020-8
+- Weyand PG, Sandell RF, Prime DNL, Bundle MW (2010). The biological limits to running speed are imposed from the ground up. J Appl Physiol 108. https://doi.org/10.1152/japplphysiol.00947.2009
+- White AA, Panjabi MM (1978). The basic kinematics of the human spine. Spine 3(1):12-20. https://doi.org/10.1097/00007632-197803000-00003 [W]
+- Winter DA (1995). Human balance and posture control during standing and walking. Gait Posture 3:193-214. https://doi.org/10.1016/0966-6362(96)82849-9 [S]
+- Yang Y-T (2012). The effect of walking speed on thorax, lumbar and pelvis movements during gait in women. PhD thesis, Waseda University; published as Yang, Yoshida, Hortobagyi, Suzuki (2013), J Appl Biomech 29(3):261-269. [W, thesis]
+- Yegian AK, Tucker Y, Gillinov S, Lieberman DE (2019). Straight arm walking, bent arm running: gait-specific elbow angles. J Exp Biol 222:jeb197228. https://doi.org/10.1242/jeb.197228

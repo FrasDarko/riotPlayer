@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Player animation - test course</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111a20; color: #cfd8dc; font: 13px system-ui, sans-serif; overflow: hidden; }
+  #view { position: absolute; inset: 0 0 0 0; width: 100%; height: 100%; display: block; }
+  .bar { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; max-width: 330px; }
+  .card { background: #1e2a32e8; border: 1px solid #2f3f49; border-radius: 8px; padding: 8px 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8fa4ae; }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  button { background: #2b3a44; color: #dfe7ea; border: 1px solid #3c505c; border-radius: 5px; padding: 4px 8px; cursor: pointer; font: inherit; }
+  button:hover { background: #34474f; }
+  button.on { background: #e0a030; color: #1a1a1a; border-color: #e0a030; }
+  input[type=range] { width: 130px; }
+  #hud { position: absolute; right: 12px; top: 10px; background: #1e2a32e8; border: 1px solid #2f3f49; border-radius: 8px; padding: 6px 10px; font: 13px ui-monospace, monospace; }
+  .help { color: #8fa4ae; font-size: 12px; line-height: 1.45; }
+  a { color: #e0a030; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="bar">
+  <div class="card">
+    <h3>Obstacles (mouse)</h3>
+    <div class="row">
+      <button data-tool="rect" title="1: drag a rectangle">Rectangle</button>
+      <button data-tool="poly" title="2: click the corners; click the first one, double-click or Enter to close; Backspace removes the last">Polygon</button>
+      <button data-tool="free" title="3: draw an outline, it closes itself">Freehand</button>
+      <button data-tool="erase" title="4: click an obstacle to remove it">Erase</button>
+      <button data-tool="player" title="5: click to put the player there">Place player</button>
+    </div>
+    <div class="row">
+      <button id="undo" title="Ctrl+Z">Undo</button>
+      <button id="reset">Default course</button>
+      <button id="clear">Flat floor only</button>
+      <label><input type="checkbox" id="snap" checked> snap to 4 cm</label>
+    </div>
+    <div class="row">
+      <button id="export">Export JSON</button>
+      <button id="import">Import JSON</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Movement and playback</h3>
+    <div class="row">Top speed <input type="range" id="maxv" min="1" max="10" step="0.1" value="9.6"> <span id="maxvOut">9.6 m/s</span></div>
+    <div class="row">Style <input type="range" id="sty" min="0" max="1" step="0.05" value="0.5"> <span id="styOut">0.50</span></div>
+    <div class="row">
+      <button id="pause" title="P">Pause</button>
+      <button data-rate="1" class="on">1×</button><button data-rate="0.25">¼×</button><button data-rate="0.1">1/10×</button>
+      <button id="follow">Follow player</button>
+      <label><input type="checkbox" id="box"> collision box</label>
+    </div>
+  </div>
+  <div class="card help">
+    ← → or A D: run · hold Shift: walk · ↑ W Z or Space: jump · R: back to the start<br>
+    Right or middle drag: pan · wheel: zoom · 1-5: tools · Esc: cancel a shape<br>
+    1 grid square = 1 m. The course is kept in this browser. Rig tool: <a href="tools/rig.html">tools/rig.html</a>
+  </div>
+</div>
+<div id="hud"></div>
+
+<script src="src/actor/math.js"></script>
+<script src="src/actor/rig.js"></script>
+<script src="src/actor/ik.js"></script>
+<script src="src/actor/motion.js"></script>
+<script src="src/actor/style.js"></script>
+<script src="src/actor/project.js"></script>
+<script src="src/render/actor.js"></script>
+<script src="src/playground.js"></script>
+</body>
+</html>

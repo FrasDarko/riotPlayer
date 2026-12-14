@@ -1,0 +1,266 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Player animation</title>
+<!--
+  PLAYER ANIMATION TOOL (docs/animation/PLAN.md): the 3D skeleton (Rock.actor.rig) in an orbit view next to its projection
+  into the 2D world (Rock.actor.project + Rock.render.actor). Choose an animation (pose, idle, walk / run), the facing,
+  the style level, the playback speed; the panels show only what the chosen animation uses.
+  Keys: space = pause / play, . = one frame, up / down = speed (walk / run), T = turn, 1 / 2 / 3 = pose / idle / walk-run.
+  URL parameters (screenshots): mode=pose|idle|gait, pose=<name>, yaw=<deg>, idle=<t s>, gait=<m/s>&gt=<s>, style=<0..1>,
+  orbit=<yaw>,<pitch>, cheat=<pelvis>,<chest>,<head>, order=1, com=1, joints=1, ex=<0..1>. When ready the page writes
+  "done" into <pre id="trace">.
+-->
+<style>
+  :root { --bg: #1c2023; --panel: #252a2e; --line: #384046; --text: #dde3e7; --dim: #9aa6ad; --accent: #e8a33a; }
+  body { background: var(--bg); color: var(--text); font: 13px system-ui, sans-serif; margin: 10px; }
+  #views { display: flex; gap: 10px; }
+  canvas { background: #143033; border: 1px solid var(--line); border-radius: 4px; }
+  #v3 { background: #22262a; cursor: grab; }
+  #panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; margin-top: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 4px 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: 0; }
+  button { background: #30373c; color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  button:hover { background: #3a4248; }
+  button.on { background: var(--accent); color: #1c1c1c; border-color: var(--accent); }
+  input[type=range] { width: 150px; vertical-align: middle; accent-color: var(--accent); }
+  label { white-space: nowrap; }
+  .val { display: inline-block; min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .hide { display: none !important; }
+  #status { font-variant-numeric: tabular-nums; line-height: 1.6; }
+  #status b { color: var(--accent); font-weight: 600; }
+  details summary { cursor: pointer; color: var(--dim); margin: 2px 0; }
+  #joints { display: grid; grid-template-columns: repeat(4, max-content); gap: 2px 14px; margin-top: 6px; }
+  #joints .j { font-weight: 600; margin-top: 4px; }
+  #joints label span { display: inline-block; width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+  #joints input[type=range] { width: 110px; }
+  pre { margin: 4px 0; white-space: pre-wrap; } .fail { color: #ff7a6b; } .ok { color: #9be39b; }
+  .hint { color: var(--dim); font-size: 12px; }
+  #trace { color: #ff0; }
+</style></head><body>
+<div id="views"><canvas id="v3" width="560" height="620"></canvas><canvas id="v2" width="560" height="620"></canvas></div>
+<div id="panel">
+  <div class="card">
+    <h3>Animation</h3>
+    <div class="row"><span class="seg" id="modeSeg"><button data-m="pose">Pose</button><button data-m="idle">Idle</button><button data-m="gait">Walk / run</button></span></div>
+    <div class="row" id="poseRow"><label>Pose <select id="pose"></select></label><button id="reset">Reset joints</button></div>
+    <div id="idleBox">
+      <div class="row"><label>Exertion <input id="ex" type="range" min="0" max="1" step="0.05" value="0"> <span class="val" id="exv">0</span></label>
+        <span class="hint">0 rested .. 1 right after a sprint (breathing)</span></div>
+    </div>
+    <div id="gaitBox">
+      <div class="row"><span class="seg" id="spdSeg"><button data-v="1.4">Walk</button><button data-v="3.5">Jog</button><button data-v="6">Run</button><button data-v="9">Sprint</button></span></div>
+      <div class="row"><label>Speed <input id="spd" type="range" min="0.3" max="10" step="0.1" value="1.4"> <span class="val" id="spdv">1.4</span> m/s</label></div>
+      <div class="row"><button id="acc">Accelerate to speed</button><button id="brk">Brake</button>
+        <label>at <input id="accv" type="range" min="1" max="20" step="0.5" value="6" style="width:100px"> <span class="val" id="accvv">6</span> m/s&sup2;</label></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Facing and style</h3>
+    <div class="row"><span class="seg" id="faceSeg"><button data-y="0">Right</button><button data-y="-90">Camera</button><button data-y="-180">Left</button></span>
+      <button id="turn">Turn</button><label>in <input id="tt" type="range" min="0.1" max="0.4" step="0.01" value="0.2" style="width:80px"> <span class="val" id="ttv">0.20</span> s</label></div>
+    <div class="row"><label>Facing <input id="yaw" type="range" min="-180" max="0" step="1" value="0"> <span class="val" id="yawv">0</span>&deg;</label></div>
+    <div class="row"><span class="seg" id="stySeg"><button data-s="0">Measured</button><button data-s="0.5">Action</button><button data-s="1">Cartoon</button></span>
+      <label>Style <input id="sty" type="range" min="0" max="1" step="0.05" value="0.5" style="width:100px"> <span class="val" id="styv">0.5</span></label></div>
+    <div class="hint">Style: follow-through, succession and exaggeration of the upper body; the feet stay exact.</div>
+  </div>
+  <div class="card">
+    <h3>Playback</h3>
+    <div class="row"><button id="play" class="on">Pause</button><button id="step">Step &#9656;</button>
+      <span class="seg" id="rateSeg"><button data-r="1">1&times;</button><button data-r="0.25">&frac14;&times;</button><button data-r="0.1">1/10&times;</button></span></div>
+    <div id="status"></div>
+    <div class="hint">Keys: space pause, . step, &uarr;&darr; speed, T turn, 1 2 3 animation. Drag the 3D view to orbit.</div>
+  </div>
+  <div class="card">
+    <h3>Display and advanced</h3>
+    <div class="row"><label><input id="com" type="checkbox" checked> centre of mass</label><label><input id="jts" type="checkbox"> joints</label><label><input id="ord" type="checkbox"> draw order</label></div>
+    <details><summary>Advanced: camera cheat, limits</summary>
+      <div class="row"><span class="hint">Body turned toward the camera:</span></div>
+      <div class="row"><label>pelvis <input id="chp" type="range" min="0" max="40" value="10" style="width:90px"> <span class="val" id="chpv">10</span></label>
+        <label>chest <input id="chc" type="range" min="0" max="40" value="20" style="width:90px"> <span class="val" id="chcv">20</span></label>
+        <label>head <input id="chh" type="range" min="0" max="40" value="25" style="width:90px"> <span class="val" id="chhv">25</span></label></div>
+      <div class="row"><label><input id="lim" type="checkbox" checked> joint limits</label><label><input id="rhy" type="checkbox" checked> clavicle rhythm</label></div>
+    </details>
+    <details id="testsBox"><summary id="testsSum">Self test</summary><pre id="tests"></pre></details>
+  </div>
+</div>
+<details class="card" style="margin-top:10px"><summary>Joint editor (pose)</summary><div id="joints"></div></details>
+<pre id="trace"></pre>
+<script src="../src/actor/math.js"></script>
+<script src="../src/actor/rig.js"></script>
+<script src="../src/actor/ik.js"></script>
+<script src="../src/actor/motion.js"></script>
+<script src="../src/actor/style.js"></script>
+<script src="../src/actor/quality.js"></script>
+<script src="../src/actor/project.js"></script>
+<script src="../src/render/actor.js"></script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+  const RIG = Rock.actor.rig, M = Rock.actor.motion, rig = RIG.build(RIG.DEFAULT);
+  const v3 = $('v3'), v2 = $('v2'), g3 = v3.getContext('2d'), g2 = v2.getContext('2d');
+  // ---- state
+  let mode = q.get('mode') || (q.get('gait') != null ? 'gait' : q.get('idle') != null ? 'idle' : 'idle');
+  let joints = {}, orbit = (q.get('orbit') || '-35,18').split(',').map(Number), yaw = +(q.get('yaw') || 0), turnAnim = null;
+  let playing = true, rate = 1, tIdle = 0, gx = 0, curV = 1.4, ramp = null, lastDt = 0, last = 0;
+  const state = {}, idleState = {}, gaitState = {}, styleState = {};
+  const setSeg = (segId, attr, val) => { for (const b of $(segId).querySelectorAll('button')) b.classList.toggle('on', b.dataset[attr] === String(val)); };
+  const vu = () => (yaw > -90 ? 1 : -1) * curV * 100 * rig.S;
+  const cheat = () => ({ pelvis: +$('chp').value, chest: +$('chc').value, head: +$('chh').value });
+
+  // ---- controls
+  for (const k in RIG.POSES) $('pose').add(new Option(k, k));
+  $('pose').value = q.get('pose') || 'stand';
+  if (q.get('cheat')) { const c = q.get('cheat').split(','); $('chp').value = c[0]; $('chc').value = c[1]; $('chh').value = c[2]; }
+  for (const [k, id] of [['order', 'ord'], ['com', 'com'], ['joints', 'jts']]) if (q.get(k) != null) $(id).checked = q.get(k) === '1';
+  if (q.get('style') != null) $('sty').value = q.get('style');
+  if (q.get('ex') != null) $('ex').value = q.get('ex');
+  function setMode(m) {
+    mode = m; setSeg('modeSeg', 'm', m);
+    $('poseRow').classList.toggle('hide', m !== 'pose'); $('idleBox').classList.toggle('hide', m !== 'idle'); $('gaitBox').classList.toggle('hide', m !== 'gait');
+    draw();
+  }
+  $('modeSeg').onclick = e => { if (e.target.dataset.m) setMode(e.target.dataset.m); };
+  function loadPose() { joints = JSON.parse(JSON.stringify(RIG.POSES[$('pose').value] || {})); buildSliders(); }
+  function buildSliders() {
+    const box = $('joints'); box.innerHTML = '';
+    for (const b of rig.bones) {
+      if (!b.dof || b.free) continue;
+      const d = b.dof, cur = joints[b.id] || [0, 0, 0];
+      const head = document.createElement('div'); head.className = 'j'; head.textContent = b.id; box.appendChild(head);
+      [['a', d.a[2], d.a[3]], ['b', d.b[2], d.b[3]], ['t', d.t[1], d.t[2]]].forEach(([nm, lo, hi], i) => {
+        const l = document.createElement('label');
+        if (lo === hi) { box.appendChild(l); return; }
+        const r = document.createElement('input'); r.type = 'range'; r.min = lo; r.max = hi; r.value = cur[i] || 0;
+        const s = document.createElement('span'); s.textContent = Math.round(cur[i] || 0);
+        r.title = b.id + ' ' + nm + ' (' + lo + '..' + hi + ')';
+        r.oninput = () => { (joints[b.id] = joints[b.id] || [0, 0, 0])[i] = +r.value; s.textContent = r.value; if (mode !== 'pose') setMode('pose'); draw(); };
+        l.append(nm + ' ', r, s); box.appendChild(l);
+      });
+    }
+  }
+  $('pose').onchange = () => { loadPose(); draw(); };
+  $('reset').onclick = () => { joints = {}; buildSliders(); draw(); };
+  const setSpeed = v => { curV = +v; ramp = null; $('spd').value = curV; $('spdv').textContent = (+curV).toFixed(1); setSeg('spdSeg', 'v', v); };
+  $('spdSeg').onclick = e => { if (e.target.dataset.v) { setSpeed(e.target.dataset.v); if (mode !== 'gait') setMode('gait'); } };
+  $('spd').oninput = () => setSpeed($('spd').value);
+  $('accv').oninput = () => { $('accvv').textContent = $('accv').value; };
+  $('acc').onclick = () => { const target = +$('spd').value; curV = 0.3; ramp = target; if (mode !== 'gait') setMode('gait'); };
+  $('brk').onclick = () => { ramp = 0.3; if (mode !== 'gait') setMode('gait'); };
+  $('ex').oninput = () => { $('exv').textContent = $('ex').value; };
+  const setStyle = s => { $('sty').value = s; $('styv').textContent = (+s).toFixed(2); setSeg('stySeg', 's', s); };
+  $('stySeg').onclick = e => { if (e.target.dataset.s != null) setStyle(e.target.dataset.s); };
+  $('sty').oninput = () => setStyle($('sty').value);
+  const setYaw = y => { yaw = +y; $('yaw').value = yaw; $('yawv').textContent = Math.round(yaw); setSeg('faceSeg', 'y', Math.round(yaw)); draw(); };
+  $('faceSeg').onclick = e => { if (e.target.dataset.y != null) { turnAnim = null; setYaw(e.target.dataset.y); } };
+  $('yaw').oninput = () => { turnAnim = null; setYaw($('yaw').value); };
+  $('tt').oninput = () => { $('ttv').textContent = (+$('tt').value).toFixed(2); };
+  $('turn').onclick = () => { turnAnim = { from: yaw, to: yaw > -90 ? -180 : 0, t: 0 }; };
+  for (const id of ['chp', 'chc', 'chh']) $(id).oninput = () => { $(id + 'v').textContent = $(id).value; draw(); };
+  for (const id of ['lim', 'rhy', 'jts', 'ord', 'com']) $(id).onchange = draw;
+  const setPlaying = p => { playing = p; $('play').textContent = p ? 'Pause' : 'Play'; $('play').classList.toggle('on', p); };
+  $('play').onclick = () => setPlaying(!playing);
+  $('step').onclick = () => { setPlaying(false); advance(1 / 60); draw(); };
+  const setRate = r => { rate = +r; setSeg('rateSeg', 'r', r); };
+  $('rateSeg').onclick = e => { if (e.target.dataset.r) setRate(e.target.dataset.r); };
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+    if (e.code === 'Space') { setPlaying(!playing); e.preventDefault(); }
+    else if (e.key === '.') { setPlaying(false); advance(1 / 60); draw(); }
+    else if (e.key === 't' || e.key === 'T') $('turn').onclick();
+    else if (e.key === 'ArrowUp') { setSpeed(Math.min(10, curV + 0.5).toFixed(1)); if (mode !== 'gait') setMode('gait'); e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { setSpeed(Math.max(0.3, curV - 0.5).toFixed(1)); e.preventDefault(); }
+    else if (e.key === '1') setMode('pose'); else if (e.key === '2') setMode('idle'); else if (e.key === '3') setMode('gait');
+  });
+  // orbit
+  let drag = null;
+  v3.onmousedown = e => { drag = [e.clientX, e.clientY, orbit[0], orbit[1]]; };
+  window.onmouseup = () => { drag = null; };
+  window.onmousemove = e => { if (!drag) return; orbit = [drag[2] + (e.clientX - drag[0]) * 0.5, Math.max(-89, Math.min(89, drag[3] + (e.clientY - drag[1]) * 0.5))]; draw(); };
+
+  // ---- time: one loop for every animation
+  function advance(dt) {
+    lastDt = dt;
+    if (turnAnim) { turnAnim.t += dt; const u = Math.min(1, turnAnim.t / +$('tt').value), s = u * u * (3 - 2 * u); yaw = turnAnim.from + (turnAnim.to - turnAnim.from) * s; $('yaw').value = yaw; $('yawv').textContent = Math.round(yaw); if (u >= 1) { turnAnim = null; setSeg('faceSeg', 'y', Math.round(yaw)); } }
+    if (mode === 'idle') tIdle += dt;
+    if (mode === 'gait') {
+      if (ramp != null) { const a = +$('accv').value * dt; curV = curV < ramp ? Math.min(ramp, curV + a) : Math.max(ramp, curV - a); if (curV === ramp) ramp = null; $('spdv').textContent = curV.toFixed(1); }
+      gx += vu() * dt;
+    }
+  }
+  function loop(now) {
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+    if (playing && dt > 0) { advance(dt * rate); draw(); }
+    requestAnimationFrame(loop);
+  }
+
+  function draw() {
+    const opts = { cheat: cheat(), limits: $('lim').checked, rhythm: $('rhy').checked };
+    let pose;
+    if (mode === 'gait') pose = M.gait(rig, gaitState, { x: gx, y: 0, vx: vu(), dt: lastDt, yaw, cheat: opts.cheat, base: RIG.POSES.stand });
+    else if (mode === 'idle') pose = M.idle(rig, tIdle, { base: RIG.POSES.stand, yaw, x: 0, y: 0, exertion: +$('ex').value, state: idleState, cheat: opts.cheat, rhythm: opts.rhythm });
+    else pose = RIG.ground(rig, { j: joints, yaw }, 0, 0, opts);
+    const styled = Rock.actor.style.apply(rig, pose, styleState, mode === 'pose' ? 0 : lastDt, { level: +$('sty').value, base: mode === 'pose' ? joints : RIG.POSES.stand });
+    const r = RIG.fk(rig, styled, opts);
+    const pr = Rock.actor.project.project(rig, r, { px: 0, py: 0.4, state });
+    // ---- 2D view (world units, feet at the origin; follows her while walking)
+    const k2 = 11.5, ox = v2.width / 2, oy = v2.height - 60, camX = mode === 'gait' ? gx : 0;
+    g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, v2.width, v2.height);
+    g2.setTransform(k2, 0, 0, k2, ox - camX * k2, oy);
+    g2.fillStyle = '#7a5a3a';   // the walk band: the top face of a plate, z -15 .. +15 cm
+    g2.beginPath(); g2.moveTo(camX - 30, 1.5); g2.lineTo(camX + 30, 1.5); g2.lineTo(camX + 30, -1.5); g2.lineTo(camX - 30, -1.5); g2.closePath(); g2.fill();
+    g2.fillStyle = '#5a3f28'; g2.fillRect(camX - 30, 1.5, 60, 6);
+    g2.strokeStyle = 'rgba(255,255,255,0.5)'; g2.lineWidth = 0.15;
+    for (let t = Math.floor((camX - 30) / 25) * 25; t < camX + 30; t += 25) { g2.beginPath(); g2.moveTo(t, -1.5); g2.lineTo(t, 7.5); g2.stroke(); }
+    Rock.render.actor.draw(g2, pr, { light: [-0.39, -0.85, 0.37], outline: 0.18, debug: { joints: $('jts').checked, order: $('ord').checked, com: $('com').checked } });
+    // ---- 3D orbit view (orthographic, relative to the pelvis)
+    const k3 = 10.5, cx = v3.width / 2, cy = v3.height / 2 + 30, ya = orbit[0] * Math.PI / 180, pa = orbit[1] * Math.PI / 180, root = r.by.pelvis.p;
+    const T3 = v => { const x = v[0] - root[0], y = v[1] - root[1], z = v[2] - root[2];
+      const x1 = x * Math.cos(ya) - z * Math.sin(ya), z1 = x * Math.sin(ya) + z * Math.cos(ya);
+      return [cx + x1 * k3, cy + (y * Math.cos(pa) - z1 * Math.sin(pa)) * k3]; };
+    g3.setTransform(1, 0, 0, 1, 0, 0); g3.clearRect(0, 0, v3.width, v3.height);
+    const line = (a, b, col, w) => { const p = T3(a), p2 = T3(b); g3.strokeStyle = col; g3.lineWidth = w; g3.beginPath(); g3.moveTo(p[0], p[1]); g3.lineTo(p2[0], p2[1]); g3.stroke(); };
+    for (let i = -20; i <= 20; i += 5) { line([root[0] + i, 0, root[2] - 20], [root[0] + i, 0, root[2] + 20], '#383e44', 1); line([root[0] - 20, 0, root[2] + i], [root[0] + 20, 0, root[2] + i], '#383e44', 1); }
+    const o = [root[0], 0, root[2]];
+    line(o, [o[0] + 12, 0, o[2]], '#e05555', 2); line(o, [o[0], 0, o[2] + 12], '#5599ee', 2); line(o, [o[0], -12, o[2]], '#55cc66', 2);
+    line(o, [o[0] + pr.toViewer[0] * 14, pr.toViewer[1] * 14, o[2] + pr.toViewer[2] * 14], '#ffd75a', 2);
+    for (const b of r.bones) line(b.p, b.e, b.side === 'R' ? '#ff9a4d' : b.side === 'L' ? '#4dd2c6' : '#eeeeee', 3);
+    if (r.props.bat) line(r.props.bat.start, r.props.bat.end, '#c79c63', 4);
+    if (r.props.bottle) line(r.props.bottle.start, r.props.bottle.end, '#5f8f57', 5);
+    if ($('com').checked) { const c = T3(r.com); g3.strokeStyle = '#ff3b3b'; g3.lineWidth = 2; g3.beginPath(); g3.arc(c[0], c[1], 6, 0, Math.PI * 2); g3.stroke(); }
+    g3.fillStyle = '#9aa6ad'; g3.font = '12px system-ui';
+    g3.fillText('orange = right side (bat), teal = left (bottle); x red, y green, z blue (away), yellow toward the viewer', 8, 16);
+    // ---- status
+    const gp = gaitState.params, lines = [];
+    lines.push('Animation <b>' + ({ pose: 'pose', idle: 'idle', gait: 'walk / run' })[mode] + '</b> &nbsp; facing <b>' + Math.round(yaw) + '&deg;</b> &nbsp; style <b>' + (+$('sty').value).toFixed(2) + '</b>');
+    if (mode === 'gait' && gp) lines.push('Speed <b>' + curV.toFixed(1) + ' m/s</b> ' + (ramp != null ? (ramp > curV ? '(accelerating)' : '(braking)') : '') + ' &nbsp; <b>' + (gp.runK > 0.5 ? 'run' : 'walk') + '</b>' + (gp.runK > 0 && gp.runK < 1 ? ' (mix ' + gp.runK.toFixed(2) + ')' : '') +
+      '<br>' + (gp.fs * 2).toFixed(2) + ' steps/s, step ' + (gp.L / 2).toFixed(2) + ' m, stance ' + (gp.duty * 100).toFixed(0) + ' %, lean ' + gp.lean.toFixed(0) + '&deg;');
+    if (mode === 'idle') lines.push('t ' + tIdle.toFixed(1) + ' s, breath ' + (pose.breath || 0).toFixed(2) + ', load ' + M.weight(tIdle, M.IDLE.shift, 1).toFixed(2) + ' (+ right leg)');
+    const hR = r.by.hand_R.p[2], hL = r.by.hand_L.p[2];
+    lines.push('Bat on the ' + (hR < hL ? '<b>near</b>' : 'far') + ' side; centre of mass ' + (-r.com[1] / r.S).toFixed(0) + ' cm above the feet');
+    $('status').innerHTML = lines.join('<br>');
+  }
+
+  // ---- start
+  loadPose(); setSpeed(q.get('gait') || 1.4); setStyle($('sty').value); setRate(1); setYaw(yaw);
+  if (q.get('idle') != null) { mode = 'idle'; tIdle = +q.get('idle'); idleState.t = tIdle; }
+  if (q.get('mode') === 'pose' || (q.get('pose') && q.get('idle') == null && q.get('gait') == null && !q.get('mode'))) mode = 'pose';
+  if (q.get('gait') != null) {   // run the gait for gt seconds at 120 Hz and show that moment
+    mode = 'gait'; const dt = 1 / 120, n = Math.round((+q.get('gt') || 2) / dt);
+    // (the style layer's springs run along, so the still shows them settled)
+    for (let i = 0; i < n - 1; i++) { gx += vu() * dt; const p = M.gait(rig, gaitState, { x: gx, y: 0, vx: vu(), dt, yaw, cheat: cheat(), base: RIG.POSES.stand });
+      Rock.actor.style.apply(rig, p, styleState, dt, { level: +$('sty').value, base: RIG.POSES.stand }); }
+    gx += vu() * dt; lastDt = dt;
+  }
+  const still = q.get('gait') != null || q.get('idle') != null || q.get('pose') != null || q.get('mode') != null;
+  if (still) setPlaying(false);
+  setMode(mode);
+  const tests = RIG.selfTest().concat(M.selfTest(), Rock.actor.style.selfTest());
+  const nOk = tests.filter(t => t.ok).length;
+  $('testsSum').textContent = 'Self test: ' + nOk + ' / ' + tests.length + ' pass';
+  $('tests').innerHTML = tests.map(t => '<span class="' + (t.ok ? 'ok' : 'fail') + '">' + (t.ok ? 'OK  ' : 'FAIL') + '</span> ' + t.name + '  ' + t.info).join('\n');
+  requestAnimationFrame(loop);
+  $('trace').textContent = 'done; self test ' + nOk + '/' + tests.length;
+})();
+</script></body></html>
