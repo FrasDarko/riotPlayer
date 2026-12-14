@@ -483,7 +483,10 @@
     // take-off below
     if (p.climb && p.onGround && climbAtFeet(p) && ACT.mode !== 'climb' && ACT.mode !== 'roll' && ACT.mode !== 'air' && ACT.mode !== 'wall') {
       // (the climb goes on from the last pose itself: the trunk, the pelvis and the limbs over its first steps)
-      M.climbStart(rig, ACT.climb, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, cheat: ACT.cheat });
+      // (the new slope generator - M.slope - unless the page asks for the old climb: ACT.oldClimb)
+      if (ACT.oldClimb) M.climbStart(rig, ACT.climb, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, cheat: ACT.cheat });
+      else M.slopeStart(rig, ACT.climb, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, prev2: ACT.prev2, gait: ACT.mode === 'gait' ? ACT.gait : null, v: Math.abs(p.vx) / 25, cheat: ACT.cheat });
+      ACT.climbOld = !!ACT.oldClimb;
       ACT.ubBlend = null;
       ACT.mode = 'climb'; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false; ACT.anchors = null; ACT.settle = null;
     } else if (ACT.mode === 'climb' && p.onGround && !p.climb && ACT.climb.feet) {
@@ -532,7 +535,7 @@
       pose = M.wall(rig, ACT.wall, { x, y, side, surf, edge, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, proj: PROJ });
       ACT.vyAir = p.vy;
     } else if (ACT.mode === 'climb') {
-      pose = M.climb(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => surfaceAt(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p),
+      pose = (ACT.climbOld ? M.climb : M.slope)(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => surfaceAt(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p),
         cheat: ACT.cheat, base: stand, proj: PROJ });
       ACT.lastFeet = ACT.climb.feet;
     } else if (ACT.mode === 'slide') {
@@ -636,6 +639,7 @@
       if (!(ACT.gripK > 0) && C.every(c => !g[c] && Math.abs(sm[c]) < 0.05)) ACT.gripFree = null;
     }
     const styled = Rock.actor.style.apply(rig, pose, ACT.style, dt, { base: stand, level: ACT.styleLevel });
+    ACT.prev2 = ACT.lastPose ? { pose: ACT.lastPose, x: ACT.lastX, y: ACT.lastY, dt } : null;   // (the frame before: speeds at a hand-over)
     ACT.lastPose = pose; ACT.lastX = x; ACT.lastY = y;
     return Rock.actor.project.project(rig, R.fk(rig, styled, opts), { px: PROJ.px, py: PROJ.py, state: ACT.state });
   }
@@ -706,6 +710,7 @@
   // ------------------------------------------------------------ buttons
   $('#undo').onclick = () => { if (history.length) { polys = JSON.parse(history.pop()); rasterise(); save(); } };
   $('#reset').onclick = () => change(defaultCourse());
+  if ($('#oldClimb')) $('#oldClimb').onchange = e => { ACT.oldClimb = e.target.checked; };
   if ($('#level')) $('#level').onclick = () => { change(testLevel()); spawn(); cam.follow = true; };
   $('#clear').onclick = () => change([[[0, FLOOR], [W, FLOOR], [W, H], [0, H]]]);
   $('#export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(polys)], { type: 'application/json' })); a.download = 'course.json'; a.click(); };

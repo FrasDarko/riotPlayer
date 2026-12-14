@@ -121,6 +121,24 @@ deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
 | Khobkhun & Thanakamchokchai 2023 | Women's standing 180 deg turns: head first, thorax +20 ms, pelvis +70-105 ms, feet +165-190 ms -> the head, neck and chest lead the body's turn (the shares and limits are ours) [M, D] | `animate` turn lead |
 | (method) | Stopping: a foot in the air, or a planted foot more than 20 cm from the standing position, steps there (0.28 s, one after the other, overlapping 40 %) [D] | `animate` settling steps |
 
+## Jumps, landing, roll, phase 3: `src/actor/motion.js` (`AIR`, `air`, `LAND`, `landing`, `ROLL`, `roll`) - in use
+
+Full tables in [notes/jumps_acrobatics_kinematics.md](notes/jumps_acrobatics_kinematics.md) (JAK) and
+[notes/aerial_landing.md](notes/aerial_landing.md) (AL). The flight's shapes (tuck, fall, the arms up when falling),
+the slide down a slope and the roll's keys past the feet phase have no source [D].
+
+| Source | Used for | Where |
+|---|---|---|
+| Majkowska & Faloutsos 2007 | Take-off and landing poses barely change with effort, only the timing: adapt a jump by retiming it [M via AL 2] | `air` schedule (tExt, tLand) |
+| (method, AL 2) | The game's impact speed maps to a real drop height with the same fall time, h = 4.905 (v / g)^2 m [D] | `landing` |
+| Mkaouer et al. 2014; Prassas et al. 2012 | Back tuck take-off: hips fully extended (179-186 deg incl), arms high (shoulder 115-162); flight 0.49-0.63 s [M] | `AIR.legs.ext`, `AIR.arms.ext`, `AIR.flip` |
+| Panoutsakopoulos 2025 | Running take-off (women's high jump): the swing knee 77 deg incl (~103 flexion) at take-off [M] | `AIR.legs.extLead` |
+| Mancini et al. 2022 | Landing initial contact: hip 26-52, knee 22-28, ankle plantarflexed 16-19 deg; trunk 6-22 deg forward [M] | `AIR.legs.land`, `AIR.lean.land` |
+| Verniba et al. 2017; Pollard et al. 2010; Mancini et al. 2022 | Peak knee flexion vs drop height: step-offs 0.22-0.44 m natural 51-67 deg; female drops 0.31-0.53 m 80-100 [M] | `LAND.knee` |
+| Dai et al. 2020 | Parkour landings 0.9-2.7 m: squat knee peaks 116-134 deg; contact to deepest 170-225 ms stiff, 290-380 ms squat; rolls keep the horizontal speed, feet -> hands -> back, hip flexed 36-67 at contact, knee to 115-121, ankle dorsiflexed 33-37 [M] | `LAND.knee`, `LAND.tPeak`, `ROLL` |
+| Puddle & Maulder 2013; Ha, Ye & Liu 2012; Croft & Bertram 2017 | A roll in the direction of travel from ~0.75 m equivalent drop with horizontal speed; rolls get likelier with height [M, D] | `ROLL.h`, `ROLL.v` |
+| Groen et al. 2007 | Rolling after impact lowers it; the arm is not needed -> she rolls over the shoulder holding the bat and the bottle [S, abstract] | `roll` |
+
 ## Quality checks: `src/actor/quality.js` - in use
 
 | Source | Used for | Where |
@@ -149,6 +167,8 @@ deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
 - Chatzilazaridis I et al. (2024). Effects of age and sex on the kinematics of the sprinting technique in the maximum velocity phase. Appl Sci 14(14):6057. https://doi.org/10.3390/app14146057
 - Chung CY, Park MS, Lee SH, Kong SJ, Lee KM (2010). Kinematic aspects of trunk motion and gender effect in normal adults. J NeuroEng Rehabil 7:9. https://doi.org/10.1186/1743-0003-7-9
 - Clark KP, Meng CR, Stearne DJ (2020). 'Whip from the hip': thigh angular motion, ground contact mechanics, and running speed. Biol Open 9:bio053546. https://doi.org/10.1242/bio.053546
+- Croft JL, Bertram JEA (2017). Affordance boundaries are defined by dynamic capabilities of parkour athletes in dropping from various heights. Front Psychol 8:1571. https://doi.org/10.3389/fpsyg.2017.01571
+- Dai B, Layer JS, Hinshaw TJ, Cook RF, Dufek JS (2020). Kinematic analyses of parkour landings from as high as 2.7 meters. J Hum Kinet 72:15-28. https://doi.org/10.2478/hukin-2019-0123
 - de Leva P (1996). Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters. J Biomech 29(9):1223-1230. https://doi.org/10.1016/0021-9290(95)00178-6
 - Dobrowolski P (2015). Swing-twist decomposition in Clifford algebra. arXiv:1506.05481. https://arxiv.org/abs/1506.05481 [W]
 - Duarte M, Zatsiorsky VM (1999). Patterns of center of pressure migration during prolonged unconstrained standing. Motor Control 3(1):12-27. https://doi.org/10.1123/mcj.3.1.12
@@ -157,6 +177,8 @@ deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
 - Glaister M, Pattison JR, Dancy B, McInnes G (2012). J Strength Cond Res 26:2850-2857. https://doi.org/10.1519/JSC.0b013e3182430198
 - Gordon CC et al. (2014). 2012 Anthropometric Survey of U.S. Army Personnel: Methods and Summary Statistics. NATICK/TR-15/007. https://tools.openlab.psu.edu/publicData/ANSURII-TR15-007.pdf ; data https://tools.openlab.psu.edu/publicData/ANSUR_II_FEMALE_Public.csv
 - Grassia FS (1998). Practical parameterization of rotations using the exponential map. J Graphics Tools 3(3). https://doi.org/10.1080/10867651.1998.10487493
+- Groen BE, Weerdesteyn V, Duysens J (2007). Martial arts fall techniques decrease the impact forces at the hip during sideways falling. J Biomech 40:458-462. https://doi.org/10.1016/j.jbiomech.2005.12.014 [S, abstract]
+- Ha S, Ye Y, Liu CK (2012). Falling and landing motion control for character animation. ACM TOG 31(6). https://faculty.cc.gatech.edu/~sha9/projects/ha2012flm/index.html
 - Hara R, McGinley J, Briggs C, Baker R, Sangeux M (2016). Predicting the location of the hip joint centres, impact of age group and sex. Sci Rep 6:37707. https://doi.org/10.1038/srep37707
 - Hogan N, Sternad D (2009). Sensitivity of smoothness measures to movement duration, amplitude, and arrests. J Mot Behav 41(6). https://doi.org/10.3200/35-09-004-RC
 - Hreljac A (1993). Preferred and energetically optimal gait transition speeds in human locomotion. Med Sci Sports Exerc 25:1158-1162. https://doi.org/10.1249/00005768-199310000-00012
@@ -173,8 +195,11 @@ deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
 - Lasseter J (1987). Principles of traditional animation applied to 3D computer animation. SIGGRAPH '87. https://doi.org/10.1145/37401.37407
 - Ludewig PM et al. (2009). Motion of the shoulder complex during multiplanar humeral elevation. J Bone Joint Surg Am 91(2):378-389. https://pmc.ncbi.nlm.nih.gov/articles/PMC2657311
 - Macadam P, Cronin JB, Uthoff AM, Johnston M, Knicker AJ (2018). Role of arm mechanics during sprint running: a review. Strength Cond J 40(5):14-23. https://doi.org/10.1519/SSC.0000000000000391 (Mann & Herman 1985, Lockie et al. 2003 read through it) [W, review]
+- Majkowska A, Faloutsos P (2007). Flipping with physics: motion editing for acrobatics. SCA 2007. [via notes/aerial_landing.md]
+- Mancini S, Dickin DC, Hankemeier D, Ashton C, Welch J, Wang H (2022). Effects of a soccer-specific vertical jump on lower extremity landing kinematics. Sports Med Health Sci 4(3):209-214. https://doi.org/10.1016/j.smhs.2022.07.003
 - McCann J, Pollard N (2009). Local layering. ACM TOG 28(3). https://doi.org/10.1145/1531326.1531390
 - Mendes LPS et al. (2020). Braz J Phys Ther 24:240-248. https://doi.org/10.1016/j.bjpt.2019.02.007
+- Mkaouer B, Jemni M, Amara S, Chaabene H, Padulo J, Tabka Z (2014). Effect of three technical arms swings on the elevation of the center of mass during a standing back somersault. J Hum Kinet 40:37-48. https://doi.org/10.2478/hukin-2014-0005
 - Moissenet F, Leboeuf F, Armand S (2019). Lower limb sagittal gait kinematics can be predicted based on walking speed, gender, age and BMI. Sci Rep 9:9510. https://doi.org/10.1038/s41598-019-45397-4
 - Molina-Rueda F et al. (2014). Thorax, pelvis and hip pattern in the frontal plane during walking in unilateral transtibial amputees. Braz J Phys Ther 18(3):252-258. https://doi.org/10.1590/bjpt-rbf.2014.0032
 - Nagahara R, Matsubayashi T, Matsuo A, Zushi K (2014). Kinematics of transition during human accelerated sprinting. Biol Open 3:689-699. https://doi.org/10.1242/bio.20148284
@@ -184,10 +209,14 @@ deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
 - Novacheck TF (1998). The biomechanics of running. Gait Posture 7(1):77-95. https://doi.org/10.1016/S0966-6362(97)00038-6
 - Orendurff MS et al. (2004). The effect of walking speed on center of mass displacement. J Rehabil Res Dev 41(6A). https://doi.org/10.1682/jrrd.2003.10.0150
 - Otsuka M, Ito T, Honjo T, Isaka T (2016). Scapula behavior associates with fast sprinting in first accelerated running. SpringerPlus 5:682. https://doi.org/10.1186/s40064-016-2291-5
+- Panoutsakopoulos V (2025). Sex differences in the high jump kinematics of U18 adolescent athletes. Appl Sci 15(17):9382. https://doi.org/10.3390/app15179382
 - Paradisis GP, Bissas A, Pappas P, et al. (2019). Sprint mechanical differences at maximal running speed: effects of performance level. J Sports Sci 37(17):2026-2036. https://doi.org/10.1080/02640414.2019.1616958
 - Perry J, Burnfield JM (2010). Gait Analysis: Normal and Pathological Function, 2nd ed. SLACK. [W, textbook]
+- Pollard CD, Sigward SM, Powers CM (2010). Limited hip and knee flexion during landing is associated with increased frontal plane knee motion and moments. Clin Biomech 25(2):142. https://doi.org/10.1016/j.clinbiomech.2009.10.005
 - Pontzer H, Holloway JH, Raichlen DA, Lieberman DE (2009). Control and function of arm swing in human walking and running. J Exp Biol 212:523-534. https://doi.org/10.1242/jeb.024927
 - Prado-Rico JM, Duarte M (2019). Motor Control 23:553-565. https://doi.org/10.1123/mc.2018-0081
+- Prassas S, Donti O, Donti A, Ariel G (2012). Technique variability of performance on rotational aerial skills in gymnastics. ISBS Proc 30:357-359. [W]
+- Puddle DL, Maulder PS (2013). Ground reaction forces and loading rates associated with parkour and traditional drop landing techniques. J Sports Sci Med 12(1):122-129.
 - Russell D (2010). Swing weights of baseball and softball bats. The Physics Teacher 48:471-474. https://www.acs.psu.edu/drussell/bats/Papers/TPT-October2010.pdf
 - Santos DA, Duarte M (2016). A public data set of human balance evaluations. PeerJ 4:e2648. https://doi.org/10.7717/peerj.2648 ; data https://doi.org/10.13026/C2WW2W
 - Saunders SW, Schache A, Rath D, Hodges PW (2005). Changes in three dimensional lumbo-pelvic kinematics and trunk muscle activity with speed and mode of locomotion. Clin Biomech 20:784-793. [W, abstract]
@@ -198,6 +227,7 @@ deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
 - Takashima S et al. (2017). J Phys Ther Sci 29:29-34. https://doi.org/10.1589/jpts.29.29
 - Thorstensson A, Roberthson H (1987). Adaptations to changing speed in human locomotion: speed of transition between walking and running. Acta Physiol Scand 131. https://doi.org/10.1111/j.1748-1716.1987.tb08228.x
 - Tolani D, Goswami A, Badler NI (2000). Real-time inverse kinematics techniques for anthropomorphic limbs. Graphical Models 62(5):353-388. https://doi.org/10.1006/gmod.2000.0528
+- Verniba D, Vescovi JD, Hood DA, Gage WH (2017). The analysis of knee joint loading during drop landing from different heights and under different instruction sets in healthy males. Sports Med Open 3:6. https://doi.org/10.1186/s40798-016-0072-x
 - Wagenaar RC, van Emmerik REA (2000). Resonant frequencies of arms and legs identify different walking patterns. J Biomech 33. https://doi.org/10.1016/s0021-9290(00)00020-8
 - Weyand PG, Sandell RF, Prime DNL, Bundle MW (2010). The biological limits to running speed are imposed from the ground up. J Appl Physiol 108. https://doi.org/10.1152/japplphysiol.00947.2009
 - White AA, Panjabi MM (1978). The basic kinematics of the human spine. Spine 3(1):12-20. https://doi.org/10.1097/00007632-197803000-00003 [W]
