@@ -153,7 +153,15 @@
     if (Math.abs(target - ACT.yaw) < 0.5) ACT.yaw = target;
     const sp = Math.abs(p.vx), rec = M.IDLE.recovery;
     ACT.exertion = sp > rec.runSpeed * PL.run ? Math.min(1, ACT.exertion + dt / rec.rise) : ACT.exertion * Math.exp(-dt / rec.tau);
-    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt };
+    // the stop: the speed of the last ~0.15 s (the physics stops in ~0.1 s) sets the absorption (M.brakeAt), which
+    // carries into a gait that starts again during it (a turn-around)
+    // (it starts with the deceleration, so the gait already lowers the pelvis when the stop hands over to the idle)
+    const vPrev = ACT.vRecent || 0;
+    ACT.vRecent = Math.max(sp, vPrev * Math.exp(-dt / 0.15));
+    if (!ACT.brake && ACT.mode === 'gait' && p.onGround && sp < vPrev - 30 && M.brakeAt(0.01, vPrev * 0.04)) ACT.brake = { t: 0, v: vPrev * 0.04, k: null };
+    if (ACT.brake) { ACT.brake.t += dt; ACT.brake.k = M.brakeAt(ACT.brake.t, ACT.brake.v); if (!ACT.brake.k) ACT.brake = null; }
+    const brake = ACT.brake ? ACT.brake.k : null;
+    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake };
     const tplFeet = () => { const rt = R.fk(rig, R.ground(rig, { j: stand, yaw: ACT.yaw }, x, y, opts), opts), out = {};
       for (const s of ['R', 'L']) { const a = rt.by['shank_' + s].e, gs = [rt.points['heel_' + s][0], rt.points['ball_' + s][0]].map(px => groundAt(px, y)).filter(g => g != null);
         out[s] = gs.length ? [a[0], a[1] + Math.min(...gs) - y, a[2]] : a; }
@@ -174,11 +182,19 @@
       // (in the air the gait holds; the jump is phase 3)
       pose = M.gait(rig, ACT.gait, p.onGround ? gin : Object.assign({}, gin, { x: ACT.gait.x != null ? ACT.gait.x : x, air: true }));
       ACT.lastFeet = { R: ACT.gait.feet.R.ankle, L: ACT.gait.feet.L.ankle };
+      ACT.lastRootY = pose.root[1]; ACT.carry = null;
     } else {
       if (ACT.settle) for (const s in ACT.settle) ACT.settle[s].t += dt;
       if (ACT.anchors && Math.abs((ACT.anchors.R[0] + ACT.anchors.L[0]) / 2 - x) > 12) { ACT.anchors = null; ACT.settle = null; }
       if (!ACT.anchors && p.onGround) ACT.anchors = tplFeet();
-      pose = M.idle(rig, ACT.simT, { yaw: ACT.yaw, x, y, exertion: ACT.exertion, state: ACT.idle, cheat: ACT.cheat, anchors: ACT.anchors, settle: ACT.settle });
+      // the hand-over from the gait: the idle starts at the pelvis height the gait left (ACT.carry, cm), which fades in
+      // ~0.12 s - the two generators put the pelvis at different heights, a jump of up to 8 cm in the stop
+      const idleAt = carry => { const b = brake || { drop: 0, back: 0, lean: 0 };
+        return M.idle(rig, ACT.simT, { yaw: ACT.yaw, x, y, exertion: ACT.exertion, state: ACT.idle, cheat: ACT.cheat, anchors: ACT.anchors, settle: ACT.settle,
+          brake: carry || brake ? Object.assign({}, b, { drop: b.drop + carry }) : null }); };
+      if (ACT.lastRootY != null) { const p0 = idleAt(0), d = (ACT.lastRootY - p0.root[1]) / rig.S; ACT.carry = d > 0.5 ? { d, t: 0 } : null; ACT.lastRootY = null; }
+      if (ACT.carry) { ACT.carry.t += dt; if (ACT.carry.t > 0.8) ACT.carry = null; }
+      pose = idleAt(ACT.carry ? ACT.carry.d * Math.exp(-ACT.carry.t / 0.12) : 0);
       ACT.lastFeet = ACT.anchors || null;
     }
     // the turn: head, neck and chest lead (Khobkhun 2023)

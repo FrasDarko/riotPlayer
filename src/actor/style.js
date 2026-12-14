@@ -61,7 +61,11 @@
       [bend, bv] = spring(bend, bv, target, H.freq, H.zeta, Math.min(dt, 0.1));
     }
     st.rx = rx; st.hair = bend; st.hairV = bv;
-    return Object.assign({}, pose, { j, hairBend: bend });
+    const out = Object.assign({}, pose, { j, hairBend: bend });
+    // (the springs lag the wrist behind the arm: the bat would swing through the head again - the carry's clearance last)
+    const M = Rock.actor.motion;
+    if (M && M.batClear) M.batClear(rig, out, { cheat: opts.cheat || { pelvis: 10, chest: 20, head: 25 } });
+    return out;
   }
 
   function selfTest() {

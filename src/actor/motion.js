@@ -64,6 +64,21 @@
   // breathing value 0..1 from the phase (0..1)
   const breathAt = (ph, insp) => ph < insp ? smooth(ph / insp) : 1 - smooth((ph - insp) / (1 - insp));
 
+  // THE STOP. The platformer stops in ~0.1 s, no time for braking steps; the body absorbs it instead: the pelvis drops
+  // (the knees flex, as in a stop's last braking step), it moves behind the feet and the trunk leans back, then all of it
+  // recovers. brakeAt(t, v) -> { drop (cm), back (cm), lean (deg, + forward) } at t s after the stop from v m/s, or null
+  // when it is over. Amplitudes grow with the speed from a jog to a sprint; a fast rise and a ~0.4 s recovery [D] (no
+  // data for a stop this abrupt; a sprinter's last braking step flexes the knee ~50-60 deg, the trunk upright or back).
+  const BRAKE = { vFrom: 2.5, vFull: 7.5, drop: 16, back: 6, lean: -14, rise: 0.07, tau: 0.16, end: 0.9 };
+  function brakeAt(t, v) {
+    const B = BRAKE, a = Math.max(0, Math.min(1, (v - B.vFrom) / (B.vFull - B.vFrom)));
+    if (!(a > 0) || t > B.end) return null;
+    const k = t < B.rise ? smooth(t / B.rise) : Math.exp(-(t - B.rise) / B.tau) * (1 - smooth((t - B.end * 0.6) / (B.end * 0.4)));
+    return { drop: B.drop * a * k, back: B.back * a * k, lean: B.lean * a * k };
+  }
+  // a lean of the trunk (deg, + forward) shared as in the gait: 30 % pelvis, 70 % spine, the neck keeps the head level
+  function leanTrunk(add, l) { add('pelvis', 0, 0.3 * l); add('spine1', 0, 0.3 * l); add('spine2', 0, 0.25 * l); add('spine3', 0, 0.15 * l); add('neck', 0, -0.6 * l); }
+
   function idle(rig, t, opts) {
     opts = opts || {};
     const R = RIG(), P = Object.assign({}, IDLE, opts.params), S = rig.S, yaw = opts.yaw || 0, amp = opts.amp != null ? opts.amp : 1;
@@ -96,6 +111,9 @@
     // pelvis: over the loaded leg, and forward with the lean (rotation about the ankles)
     let root = V.madd(tpl.root, right, w * P.shift.pelvis * S);   // (let: lowered below if a leg cannot reach)
     root = V.madd(root, fwd, hipH * Math.sin(th * Math.PI / 180) * S);
+    // a stop's absorption (opts.brake from brakeAt): the pelvis lower and behind the feet, the trunk leaning back
+    const bk = opts.brake;
+    if (bk) { root = V.madd([root[0], root[1] + bk.drop * S, root[2]], fwd, -bk.back * S); leanTrunk(add, bk.lean); }
     const pose = { j, q: {}, root, yaw, breath: b };
     // the pelvis drops until both legs reach their ankles (the loaded leg straightens, as in relaxed standing; its hip
     // rises with the obliquity and the lean)
@@ -442,7 +460,7 @@
     const leanT = P.lean + accLean;
     if (st.lean == null || !(dt > 0)) { st.lean = leanT; st.leanV = 0; }
     else { const w0 = G.leanOmega, y0 = st.lean - leanT, c = st.leanV + w0 * y0, e = Math.exp(-w0 * dt); st.lean = leanT + (y0 + c * dt) * e; st.leanV = (c - w0 * (y0 + c * dt)) * e; }
-    const lean = st.lean;
+    const bk = inp.brake, lean = st.lean + (bk ? bk.lean : 0);   // (a stop's absorption: brakeAt)
     // template: standing pose (upper body from base), for the ankle height and the facing frame
     const base = inp.base || R.POSES.stand, fo = { cheat: inp.cheat };
     const tpl = R.ground(rig, { j: base, yaw }, inp.x, inp.y, fo), rt = R.fk(rig, tpl, fo);
@@ -512,10 +530,11 @@
     for (const s of ['R', 'L']) {
       const f = feet[s], p = (st.phase + (s === 'R' ? 0 : 0.5)) % 1, side = s === 'R' ? 1 : -1;
       const wrapped = f.p != null && p < f.p - 0.5;
+      f.landed = false;
       if (f.stance == null) { f.stance = p < duty; f.pLo = duty; if (f.stance) { Object.assign(f, footprint(s, heelFor(inp.x - dir * p * Lu))); f.extra = 0; } }
       else if (f.stance && p >= duty && !wrapped) { f.stance = false; f.pLo = p; }      // toe-off
       else if (!f.stance && wrapped) {                                                                  // contact
-        f.stance = true; f.extra = 0; touched = true;
+        f.stance = true; f.extra = 0; touched = true; f.landed = true;
         Object.assign(f, footprint(s, heelFor(inp.x - dir * p * Lu)));
       }
       f.p = p;
@@ -640,7 +659,7 @@
     }
     st.lastHip = hipH;
     const lat = (1.5 - runK) * S * (stanceR - stanceL);
-    let root = V.add([tpl.root[0], gR - hipH, tpl.root[2]], V.scale(right, lat));
+    let root = V.add([tpl.root[0], gR - hipH + (bk ? bk.drop * S : 0), tpl.root[2]], V.madd(V.scale(right, lat), fwd, bk ? -bk.back * S : 0));
     const rootY0 = root[1], pose = { j, q, root, yaw };
     let r1 = R.fk(rig, pose, fo);
     const reachGap = s => { const sh = rig.by['shank_' + s], reach = (V.len(sh.at) + V.len(sh.to)) * S * 0.9985; return V.len(V.sub(targets[s], r1.by['thigh_' + s].p)) - reach; };
@@ -713,6 +732,20 @@
       f.extra = hi;
       const res = stanceFoot(f, info[s].u, f.extra); targets[s] = res.ankle; pitch[s] = res.pitch; f.ankle = res.ankle; f.toe = res.toe || 0; f.pivot = res.pivot;
     }
+    // a foot that lands out of the leg's reach lands where the leg reached instead: its footprint moves back toward the
+    // hip (a swing whose target was out of reach ended short of it; lowering the pelvis to the planned footprint dropped
+    // it for a frame - 7.5 cm in a standing start, where the walk / run mix leaves the contact pose and the pelvis height
+    // out of step) [D]
+    for (const s of ['R', 'L']) {
+      const f = feet[s];
+      if (!f.landed) continue;
+      for (let it = 0; it < 8; it++) {
+        const gp = reachGap(s);
+        if (gp <= 0) break;
+        Object.assign(f, footprint(s, f.fp[0] - dir * (gp * 1.15 + 0.02 * S)));
+        const res = stanceFoot(f, info[s].u, f.extra); targets[s] = res.ankle; pitch[s] = res.pitch; f.ankle = res.ankle; f.toe = res.toe || 0; f.pivot = res.pivot;
+      }
+    }
     // early in a stance the pelvis lowers until the leg reaches its foot
     lowerToReach();
     if (V.len(V.sub(root, [root[0], rootY0, root[2]])) > 1e-6) heelRise();
@@ -749,7 +782,28 @@
       q['toes_' + s] = feet[s].stance && feet[s].toe > 0 ? Q.rotZ(feet[s].toe * d2r) : Q.id();
     }
     st.params = { v, run, runK, fs: P.fs, L: P.L, duty, sf: P.sf, lean, kAng: P.kAng };
+    batClear(rig, pose, fo);
     return pose;
+  }
+
+  // THE BAT CLEARS THE HEAD. Running, the bat arm swings forward with the elbow at ~90 deg and the barrel up: from ~4 m/s
+  // its axis passed 4 cm from the head's centre (through the head). The carry keeps the barrel BAT_CLEAR cm from the head
+  // centre (the head's half length 9.75 + the barrel's radius ~3.3 + a margin) by deviating the wrist further to the
+  // ulnar side (the barrel leans back over the shoulder), down to the joint's limit, then by opening the elbow; the least
+  // change that clears, so the pose is untouched while it clears anyway [D]. pose.j is changed in place.
+  const BAT_CLEAR = 14;
+  function batClear(rig, pose, fo) {
+    const R = RIG(), S = rig.S;
+    const segDist = (p, a, b) => { const ab = V.sub(b, a), t = Math.max(0, Math.min(1, V.dot(V.sub(p, a), ab) / V.dot(ab, ab))); return V.len(V.sub(p, V.madd(a, ab, t))); };
+    const gap = () => { const r = R.fk(rig, pose, fo), b = r.props.bat; return segDist(r.points.headCentre, b.start, b.end) / S - BAT_CLEAR; };
+    if (gap() >= 0) return 0;
+    const j = pose.j, h0 = (j.hand_R || [0, 0, 0]).slice(), f0 = (j.forearm_R || [0, 0, 0]).slice(), devMin = -30;
+    const setDev = d => { j.hand_R = [h0[0], d, h0[2]]; }, setEl = e => { j.forearm_R = [f0[0] - e, f0[1], f0[2]]; };
+    const solve = (set, a, b) => { let lo = a, hi = b; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; set(m); if (gap() >= 0) hi = m; else lo = m; } set(hi); return hi; };
+    if (h0[1] > devMin) { setDev(devMin); if (gap() >= 0) { solve(setDev, h0[1], devMin); return 1; } }
+    setEl(40); if (gap() < 0) return 2;
+    solve(setEl, 0, 40);
+    return 2;
   }
 
   // start walking from standing: the gait's feet begin where the standing feet are (both planted), the foot behind the
@@ -775,6 +829,7 @@
   }
 
   function selfTest() {
+    const segDist = (p, a, b) => { const ab = V.sub(b, a), t = Math.max(0, Math.min(1, V.dot(V.sub(p, a), ab) / V.dot(ab, ab))); return V.len(V.sub(p, V.madd(a, ab, t))); };
     const R = RIG(), rig = R.build(R.DEFAULT), res = [], ok = (name, c, info) => res.push({ name, ok: !!c, info: info || '' });
     const S = rig.S, st = {}, fo = { cheat: { pelvis: 10, chest: 20, head: 25 } };
     let slip = 0, lift = 0, com = 0, comMin = Infinity, comMax = -Infinity, ankle0 = null, wMin = 1, wMax = -1;
@@ -798,6 +853,7 @@
     for (const vms of [0.7, 1.6, 3.5, 6.0, 9.5]) {
       const gs = {}, vu = vms * 100 * S, dt = 1 / 120;
       let x = 0, slipMax = 0, ymin = Infinity, ymax = -Infinity, strikes = 0, prev = null, ball0 = null, prev0 = null, pen = 0, t0 = null;
+      let batMin = Infinity;
       for (let i = 0; i < 120 * 6; i++) {
         x += vu * dt;
         const pose = gait(rig, gs, { x, y: 0, vx: vu, dt, yaw: 0, cheat: fo.cheat }), r = R.fk(rig, pose, fo);
@@ -810,16 +866,31 @@
         prev = st;
         ymin = Math.min(ymin, r.comBody[1]); ymax = Math.max(ymax, r.comBody[1]);   // the centre of mass (as measured)
         for (const k of ['heel_R', 'ball_R', 'tip_R', 'heel_L', 'ball_L', 'tip_L']) pen = Math.max(pen, r.points[k][1]);
+        batMin = Math.min(batMin, segDist(r.points.headCentre, r.props.bat.start, r.props.bat.end) / S);
       }
       const gp = gaitParams(vms, gs.params.run), fsMeas = strikes / (480 / 120), bob = (ymax - ymin) / S;
       ok('gait ' + vms + ' m/s (' + (gs.params.run ? 'run' : 'walk') + '): the contact point does not slide', slipMax < 0.2 * S, 'max ' + (slipMax / S).toFixed(2) + ' cm');
       ok('gait ' + vms + ' m/s: cadence', Math.abs(fsMeas - gp.fs) / gp.fs < 0.3, 'strides/s ' + fsMeas.toFixed(2) + ' vs ' + gp.fs.toFixed(2) + ', stride ' + gp.L.toFixed(2) + ' m, stance ' + gs.params.duty.toFixed(2) + ' (measured ' + gp.duty.toFixed(2) + ')');
       ok('gait ' + vms + ' m/s: soles not below the ground', pen < 0.3 * S, 'max ' + (pen / S).toFixed(2) + ' cm; centre-of-mass bob ' + bob.toFixed(1) + ' cm' + (vms === 0.7 ? ' (measured 2.7)' : vms === 1.6 ? ' (measured 4.8)' : gs.params.run ? ' (women ~' + lerpTab(GAIT.run.bob, vms).toFixed(1) + ')' : ''));
+      ok('gait ' + vms + ' m/s: the bat clears the head', batMin >= BAT_CLEAR - 0.1, 'bat axis ' + batMin.toFixed(1) + ' cm from the head centre (min ' + BAT_CLEAR + ')');
+    }
+    // a standing start into a sprint at the playground's acceleration (2600 u/s^2 = 104 m/s^2, 60 Hz): no squat, no dip
+    // when the first foot lands (the pelvis no lower than in the steady run)
+    { const gs = {}, dt = 1 / 60, rt = R.fk(rig, R.ground(rig, { j: R.POSES.stand, yaw: 0 }, 0, 0, fo), fo), y0 = rt.by.pelvis.p[1];
+      const feet = { R: rt.by.shank_R.e, L: rt.by.shank_L.e };
+      let x = 0, vx = 0, dropStart = 0, dropRun = 0;
+      for (let i = 0; i < 240; i++) {
+        vx = Math.min(240, vx + 2600 * dt); x += vx * dt;
+        const inp = { x, y: 0, vx, dt, yaw: 0, cheat: fo.cheat }, pose = i ? gait(rig, gs, inp) : gaitStart(rig, gs, inp, feet), d = (R.fk(rig, pose, fo).by.pelvis.p[1] - y0) / S;
+        if (i < 30) dropStart = Math.max(dropStart, d); else dropRun = Math.max(dropRun, d);
+      }
+      ok('standing start into a sprint: no squat', dropStart <= dropRun + 0.5, 'pelvis drop ' + dropStart.toFixed(1) + ' cm in the first 0.5 s, ' + dropRun.toFixed(1) + ' cm running');
+
     }
     return res;
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.motion = { IDLE, idle, weight, GAIT, gaitParams, gait, gaitStart, selfTest };
+  Rock.actor.motion = { IDLE, BRAKE, brakeAt, idle, weight, GAIT, gaitParams, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
   (Rock.modules = Rock.modules || {}).actorMotion = actorMotionModule;
 })(globalThis.Rock = globalThis.Rock || {});
