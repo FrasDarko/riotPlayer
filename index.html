@@ -14,6 +14,11 @@
   button:hover { background: #34474f; }
   button.on { background: #e0a030; color: #1a1a1a; border-color: #e0a030; }
   input[type=range] { width: 130px; }
+  #phys .row { display: grid; grid-template-columns: 104px 1fr 72px; gap: 6px; margin: 2px 0; }
+  #phys .row input { width: 100%; }
+  #phys .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  summary { cursor: pointer; list-style: none; }
+  .bar { max-height: calc(100% - 20px); overflow-y: auto; }
   #hud { position: absolute; right: 12px; top: 10px; background: #1e2a32e8; border: 1px solid #2f3f49; border-radius: 8px; padding: 6px 10px; font: 13px ui-monospace, monospace; }
   .help { color: #8fa4ae; font-size: 12px; line-height: 1.45; }
   a { color: #e0a030; }
@@ -45,7 +50,6 @@
   </div>
   <div class="card">
     <h3>Movement and playback</h3>
-    <div class="row">Top speed <input type="range" id="maxv" min="1" max="10" step="0.1" value="9.6"> <span id="maxvOut">9.6 m/s</span></div>
     <div class="row">Style <input type="range" id="sty" min="0" max="1" step="0.05" value="0.5"> <span id="styOut">0.50</span></div>
     <div class="row">
       <button id="pause" title="P">Pause</button>
@@ -54,6 +58,12 @@
       <label><input type="checkbox" id="box"> collision box</label>
     </div>
   </div>
+  <details class="card" id="physCard" open>
+    <summary><h3 style="display:inline">Physics</h3></summary>
+    <div id="phys"></div>
+    <div class="row help" id="physInfo"></div>
+    <div class="row"><button id="physReset">Defaults</button></div>
+  </details>
   <div class="card help">
     ← → or A D: run · hold Shift: walk · ↑ W Z or Space: jump · R: back to the start<br>
     Right or middle drag: pan · wheel: zoom · 1-5: tools · Esc: cancel a shape<br>

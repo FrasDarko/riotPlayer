@@ -82,7 +82,7 @@
 
   // ------------------------------------------------------------ player physics (as in the rock-terrain demo)
   const PL = { w: 18, h: 44, run: 240, walk: 35, accG: 2600, accA: 1500, grav: 2200, jump: 720, jump2: 640,
-    maxFall: 1100, step: 14, coyote: 0.09, buffer: 0.12 };
+    maxFall: 1100, step: 14, coyote: 0.09, buffer: 0.12, cut: 0.42 };
   const STEP = 1 / 120;
   const keys = { left: false, right: false, jump: false, walk: false };
   let player = null;
@@ -112,7 +112,7 @@
       if (p.onGround || p.coyote > 0) { p.vy = -PL.jump; p.jumps = 1; p.buf = 0; p.coyote = 0; p.onGround = false; }
       else if (p.jumps < 2) { p.vy = -PL.jump2; p.jumps = 2; p.buf = 0; }
     }
-    if (!keys.jump && p.vy < -PL.jump * 0.42) p.vy = -PL.jump * 0.42;
+    if (!keys.jump && p.vy < -PL.jump * PL.cut) p.vy = -PL.jump * PL.cut;   // released early: a lower jump
     p.vy = Math.min(PL.maxFall, p.vy + PL.grav * dt);
     let dx = p.vx * dt;
     while (Math.abs(dx) > 1e-6) {
@@ -284,7 +284,39 @@
   for (const b of document.querySelectorAll('[data-rate]')) b.onclick = () => { rate = +b.dataset.rate; for (const o of document.querySelectorAll('[data-rate]')) o.classList.toggle('on', o === b); };
   let paused = false;
   $('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused ? 'Play' : 'Pause'; };
-  $('#maxv').oninput = e => { PL.run = +e.target.value * 25; $('#maxvOut').textContent = (+e.target.value).toFixed(1) + ' m/s'; };
+  // the movement parameters as sliders, in metres and seconds (1 u = 4 cm: 25 u per m); kept in this browser
+  const PHYS_STORE = 'playerAnim.physics.v1', PL0 = Object.assign({}, PL), M_ = 25;
+  const PHYS = [
+    ['run', 'Run speed', 1, 12, 0.1, M_, 'm/s'], ['walk', 'Walk (Shift)', 0.3, 3, 0.05, M_, 'm/s'],
+    ['accG', 'Accel. ground', 5, 150, 1, M_, 'm/s²'], ['accA', 'Accel. air', 5, 150, 1, M_, 'm/s²'],
+    ['grav', 'Gravity', 5, 150, 0.5, M_, 'm/s²'], ['jump', 'Jump speed', 2, 45, 0.1, M_, 'm/s'],
+    ['cut', 'Release keeps', 0.1, 1, 0.01, 1, '× v'], ['jump2', 'Double jump', 0, 45, 0.1, M_, 'm/s'],
+    ['maxFall', 'Max fall speed', 5, 80, 0.5, M_, 'm/s'], ['step', 'Step-up', 0, 30, 1, 0.25, 'cm'],
+    ['coyote', 'Coyote time', 0, 0.3, 0.01, 1, 's'], ['buffer', 'Jump buffer', 0, 0.3, 0.01, 1, 's']];
+  try { const sv = JSON.parse(localStorage.getItem(PHYS_STORE)); if (sv) for (const [k] of PHYS) if (typeof sv[k] === 'number') PL[k] = sv[k]; } catch (e) { /* none */ }
+  const fmt = (v, st) => v.toFixed(st >= 1 ? 0 : st >= 0.1 ? 1 : 2);
+  function physInfo() {
+    const g = PL.grav / M_, v = PL.jump / M_, vc = v * Math.min(1, PL.cut), v2 = PL.jump2 / M_;
+    const hHold = v * v / 2 / g, hTap = vc * vc / 2 / g, tUp = v / g;
+    $('#physInfo').innerHTML = 'Jump: tap ' + hTap.toFixed(2) + ' m … hold ' + hHold.toFixed(2) + ' m (apex ' + tUp.toFixed(2) + ' s)' +
+      (v2 > 0 ? ', double +' + (v2 * v2 / 2 / g).toFixed(2) + ' m' : '') + '<br>gravity ' + (g / 9.81).toFixed(1) + ' g; a real jump to ' + hHold.toFixed(2) +
+      ' m would take ' + Math.sqrt(2 * hHold / 9.81).toFixed(2) + ' s up';
+  }
+  function physUI() {
+    const box = $('#phys'); box.innerHTML = '';
+    for (const [k, label, lo, hi, st, sc, unit] of PHYS) {
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<span>' + label + '</span><input type="range" min="' + lo + '" max="' + hi + '" step="' + st + '"><span></span>';
+      const inp = row.children[1], out = row.children[2];
+      const show = () => { out.textContent = fmt(PL[k] / sc, st) + ' ' + unit; };
+      inp.value = PL[k] / sc; show();
+      inp.oninput = () => { PL[k] = +inp.value * sc; show(); physInfo(); try { localStorage.setItem(PHYS_STORE, JSON.stringify(PL)); } catch (e) { /* private mode */ } };
+      box.appendChild(row);
+    }
+    physInfo();
+  }
+  $('#physReset').onclick = () => { Object.assign(PL, PL0); try { localStorage.removeItem(PHYS_STORE); } catch (e) { /* */ } physUI(); };
+  physUI();
   $('#sty').oninput = e => { ACT.styleLevel = +e.target.value; $('#styOut').textContent = (+e.target.value).toFixed(2); };
 
   // ------------------------------------------------------------ keyboard
