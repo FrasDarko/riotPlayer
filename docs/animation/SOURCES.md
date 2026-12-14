@@ -97,6 +97,7 @@ not yet committed or not yet passing its checks).
 | Orendurff et al. 2004 | Walking centre-of-mass bob 2.7 cm at 0.7 m/s, 4.8 cm at 1.6 m/s [M] | gait self test |
 | Perry & Burnfield 2010 | Heel, ankle and forefoot rockers of the stance phase [W, textbook] | `gait` `stanceFoot` |
 | Novacheck 1998 (dorsiflexion) | The heel rises when the ankle reaches its stance dorsiflexion peak: walking +12 to +14.7 -> 15, running +29.8 -> 30; the ankle limit is 30 (loaded, knee flexed) [M] | `GAIT.*.dfMax`, `rig.js` foot limit |
+| (method) | Seen slowed down (2026-12-14): the pelvis lowered to reach a foot, and the height a trailing leg held it at, are let go by critically damped springs (`GAIT.lowerOmega` 40/s) when that leg lifts off - they jumped 6.5 cm in a frame at every toe-off of a walk [D] | `gait` `lowerToReach`, `hwOff` |
 
 The hip extension limit is 25 deg (not Soucie's passive 18.1): Moissenet's female walking hip extension of -11.7 deg (lab)
 at 1.4 m/s, -5.7 per m/s, with the ~11 deg pelvic offset gives ~23 deg from standing [D from M] - `rig.js` thigh limit.
@@ -120,6 +121,8 @@ deg, bumps, gaps) at 1.4-9 m/s: penetration up to 2.7 cm, pops up to 2.9 cm.
 |---|---|---|
 | Khobkhun & Thanakamchokchai 2023 | Women's standing 180 deg turns: head first, thorax +20 ms, pelvis +70-105 ms, feet +165-190 ms -> the head, neck and chest lead the body's turn (the shares and limits are ours) [M, D] | `animate` turn lead |
 | (method) | Stopping: a foot in the air, or a planted foot more than 20 cm from the standing position, steps there (0.28 s, one after the other, overlapping 40 %) [D] | `animate` settling steps |
+| (method) | Slow motion (rates 1/4, 1/10): the speed that picks the generator is measured from the drawn (interpolated) position, and the generators get the velocity interpolated between physics steps - from the physics box, most slowed frames have no step, and the mode flapped gait/idle 548 times in 3 s [D] | `animate` (`moved`, `rvx`, `rvy`) |
+| (method) | The ground for the climb averaged over 1.5 units (`surfaceSmooth`): the 2 cm occupancy cells make a 60 deg slope a staircase of 4 cm steps [D] | `surfaceSmooth` |
 
 ## Jumps, landing, roll, phase 3: `src/actor/motion.js` (`AIR`, `air`, `LAND`, `landing`, `ROLL`, `roll`) - in use
 
@@ -138,6 +141,27 @@ the slide down a slope and the roll's keys past the feet phase have no source [D
 | Dai et al. 2020 | Parkour landings 0.9-2.7 m: squat knee peaks 116-134 deg; contact to deepest 170-225 ms stiff, 290-380 ms squat; rolls keep the horizontal speed, feet -> hands -> back, hip flexed 36-67 at contact, knee to 115-121, ankle dorsiflexed 33-37 [M] | `LAND.knee`, `LAND.tPeak`, `ROLL` |
 | Puddle & Maulder 2013; Ha, Ye & Liu 2012; Croft & Bertram 2017 | A roll in the direction of travel from ~0.75 m equivalent drop with horizontal speed; rolls get likelier with height [M, D] | `ROLL.h`, `ROLL.v` |
 | Groen et al. 2007 | Rolling after impact lowers it; the arm is not needed -> she rolls over the shoulder holding the bat and the bottle [S, abstract] | `roll` |
+
+## Slope (the climb), phase 3: `src/actor/motion.js` (`SLOPE`, `slope`, `slopeStart`) - in development
+
+One generator for any steep slope, every value a smooth function of the slope's angle (the old `climb` stays behind the
+"old climb" switch for comparison). The body rides on the surface smoothed by a Gaussian; the feet are planted in the
+world and swung to predicted holds; the right hand stabs the bat's knob into the slope as a dagger, the left carries
+the bottle. Most numbers are our own [D]; the sources give the shapes and the rules below. Measured (rate harness,
+world joint accelerations): the climb's largest at 1x 1.2-1.9 thousand m/s^2, at 1/4 4.4-11 thousand (one event at the
+top of the Test level's 60 deg slope).
+
+| Source | Used for | Where |
+|---|---|---|
+| Flash & Hogan 1985 | Minimum-jerk paths (the quintic) for the swinging feet and the stabbing hand, between where they left and their predicted hold [M, model] | `mjS`, `mjB`, `mjV`, `swingAt`, the hand |
+| Mountaineers / AAC snow climbing course material | Crampon technique by steepness: flat-footing (the whole sole on the slope) up to ~40-45 deg, front pointing (the shoe's front on the slope, the sole level) above -> the foot's pitch goes from flat to level between 40 and 55 deg [W, course material; D] | `SLOPE.pitch`, `target` |
+| Seifert et al. 2014 | Ice climbing (7 experts, 7 beginners, 30 m icefall): tools and crampons placed in alternating upper/lower-limb patterns, experts varying them with the ice [M] -> one fixed pattern here: the stabbing hand moves with the opposite foot, a little ahead [D] | the hand's phase (`handLead`) |
+| MacLellan et al. 2012 | Adults crawling on hands and feet at several speeds and inclines: interlimb coordination like other quadrupeds' [M, abstract] -> the right hand paired with the left foot [D] | the diagonal hand-foot pairing |
+| Nicholas (soft IK) | Soft reach: a target nearer the leg's length than 6 cm comes in exponentially, so the knee straightens without a snap; we also apply it inside, to the knee's flexion limit (138 of 142 deg) [W, practitioner; D] | `softReach` |
+| (method) | Critically damped springs for every target that can jump (the predicted hold's x, height and pitch, the arm's weight `kArm`, the pelvis lift); the swing waits where the hip cannot flex further (held in the world, let go by a spring); the knee's pole square to the hip-ankle line, kept from the last frame where the leg is folded; the swing leg's hip and knee approach their limits softly; the arms blended in joint angles (two rotations ~180 deg apart left the joint's range half way, and the range's clamp jumped); the bottle arm blended in place (wrist, elbow side) before its IK [D] | `slope` |
+
+Not used: Naderi et al. 2017 (climbing movements found by optimisation over holds) - an offline search, too slow per
+frame and built for a wall with holds, not a continuous slope.
 
 ## Quality checks: `src/actor/quality.js` - in use
 
@@ -173,6 +197,7 @@ the slide down a slope and the roll's keys past the feet phase have no source [D
 - Dobrowolski P (2015). Swing-twist decomposition in Clifford algebra. arXiv:1506.05481. https://arxiv.org/abs/1506.05481 [W]
 - Duarte M, Zatsiorsky VM (1999). Patterns of center of pressure migration during prolonged unconstrained standing. Motor Control 3(1):12-27. https://doi.org/10.1123/mcj.3.1.12
 - Duarte M, Zatsiorsky VM (2000). On the fractal properties of natural human standing. Neurosci Lett 283:173-176. https://doi.org/10.1016/S0304-3940(00)00960-5
+- Flash T, Hogan N (1985). The coordination of arm movements: an experimentally confirmed mathematical model. J Neurosci 5(7):1688-1703. https://doi.org/10.1523/JNEUROSCI.05-07-01688.1985
 - Folland JP, Allen SJ, Black MI, Handsaker JC, Forrester SE (2017). Running technique is an important component of running economy and performance. Med Sci Sports Exerc 49(7):1412-1423. https://doi.org/10.1249/MSS.0000000000001245
 - Glaister M, Pattison JR, Dancy B, McInnes G (2012). J Strength Cond Res 26:2850-2857. https://doi.org/10.1519/JSC.0b013e3182430198
 - Gordon CC et al. (2014). 2012 Anthropometric Survey of U.S. Army Personnel: Methods and Summary Statistics. NATICK/TR-15/007. https://tools.openlab.psu.edu/publicData/ANSURII-TR15-007.pdf ; data https://tools.openlab.psu.edu/publicData/ANSUR_II_FEMALE_Public.csv
@@ -194,6 +219,7 @@ the slide down a slope and the roll's keys past the feet phase have no source [D
 - Lake MJ, Smith G (2016). The influence of sprint spike bending stiffness on sprinting performance and metatarsophalangeal joint function. Footwear Science 8(2):109-118. https://doi.org/10.1080/19424280.2016.1143038
 - Lasseter J (1987). Principles of traditional animation applied to 3D computer animation. SIGGRAPH '87. https://doi.org/10.1145/37401.37407
 - Ludewig PM et al. (2009). Motion of the shoulder complex during multiplanar humeral elevation. J Bone Joint Surg Am 91(2):378-389. https://pmc.ncbi.nlm.nih.gov/articles/PMC2657311
+- MacLellan MJ, Ivanenko YP, Cappellini G, Sylos Labini F, Lacquaniti F (2012). Features of hand-foot crawling behavior in human adults. J Neurophysiol 107(1):114-125. https://doi.org/10.1152/jn.00693.2011
 - Macadam P, Cronin JB, Uthoff AM, Johnston M, Knicker AJ (2018). Role of arm mechanics during sprint running: a review. Strength Cond J 40(5):14-23. https://doi.org/10.1519/SSC.0000000000000391 (Mann & Herman 1985, Lockie et al. 2003 read through it) [W, review]
 - Majkowska A, Faloutsos P (2007). Flipping with physics: motion editing for acrobatics. SCA 2007. [via notes/aerial_landing.md]
 - Mancini S, Dickin DC, Hankemeier D, Ashton C, Welch J, Wang H (2022). Effects of a soccer-specific vertical jump on lower extremity landing kinematics. Sports Med Health Sci 4(3):209-214. https://doi.org/10.1016/j.smhs.2022.07.003
@@ -202,9 +228,11 @@ the slide down a slope and the roll's keys past the feet phase have no source [D
 - Mkaouer B, Jemni M, Amara S, Chaabene H, Padulo J, Tabka Z (2014). Effect of three technical arms swings on the elevation of the center of mass during a standing back somersault. J Hum Kinet 40:37-48. https://doi.org/10.2478/hukin-2014-0005
 - Moissenet F, Leboeuf F, Armand S (2019). Lower limb sagittal gait kinematics can be predicted based on walking speed, gender, age and BMI. Sci Rep 9:9510. https://doi.org/10.1038/s41598-019-45397-4
 - Molina-Rueda F et al. (2014). Thorax, pelvis and hip pattern in the frontal plane during walking in unilateral transtibial amputees. Braz J Phys Ther 18(3):252-258. https://doi.org/10.1590/bjpt-rbf.2014.0032
+- Mountaineers / American Alpine Club. Snow climbing (course material). https://mountaineers.org/locations-lodges/kitsap-branch/committees/kitsap-climbing-committee/course-templates/intermediate-climbing-courses/intermediate-glacier-travel-seattle/course-materials/aac-snow-climbing.pdf [W]
 - Nagahara R, Matsubayashi T, Matsuo A, Zushi K (2014). Kinematics of transition during human accelerated sprinting. Biol Open 3:689-699. https://doi.org/10.1242/bio.20148284
 - Neff M, Fiume E (2002). Modeling tension and relaxation for computer animation. SCA 2002. https://doi.org/10.1145/545261.545275
 - Neff M, Fiume E (2003). Aesthetic edits for character animation. SCA 2003. https://www.cs.ucdavis.edu/~neff/papers/AestheticEdits.pdf
+- Nicholas A (n.d.). Soft IK (Softimage rig, blog post). http://andynicholas.com/?p=88 - read through its ports: Lester Banks (2013), Maya Soft IK tool after Nicholas, https://lesterbanks.com/2013/12/maya-soft-ik-tool-helps-stop-snapping-ik-joint-chains-when-animating/ ; SideFX forum https://www.sidefx.com/forum/topic/42151/ [W, practitioner]
 - Nilsson J, Thorstensson A (1987). Adaptability in frequency and amplitude of leg movements during human locomotion at different speeds. Acta Physiol Scand. https://doi.org/10.1111/j.1748-1716.1987.tb08045.x
 - Novacheck TF (1998). The biomechanics of running. Gait Posture 7(1):77-95. https://doi.org/10.1016/S0966-6362(97)00038-6
 - Orendurff MS et al. (2004). The effect of walking speed on center of mass displacement. J Rehabil Res Dev 41(6A). https://doi.org/10.1682/jrrd.2003.10.0150
@@ -221,6 +249,7 @@ the slide down a slope and the roll's keys past the feet phase have no source [D
 - Santos DA, Duarte M (2016). A public data set of human balance evaluations. PeerJ 4:e2648. https://doi.org/10.7717/peerj.2648 ; data https://doi.org/10.13026/C2WW2W
 - Saunders SW, Schache A, Rath D, Hodges PW (2005). Changes in three dimensional lumbo-pelvic kinematics and trunk muscle activity with speed and mode of locomotion. Clin Biomech 20:784-793. [W, abstract]
 - Schache AG et al. (2002). Three-dimensional angular kinematics of the lumbar spine and pelvis during running. Hum Mov Sci 21. https://doi.org/10.1016/s0167-9457(02)00080-5
+- Seifert L, Wattebled L, Herault R, Poizat G, Adé D, Gal-Petitfaux N, Davids K (2014). Neurobiological degeneracy and affordance perception support functional intra-individual variability of inter-limb coordination during ice climbing. PLoS ONE 9(2):e89865. https://doi.org/10.1371/journal.pone.0089865
 - Shoemake K (1985). Animating rotation with quaternion curves. SIGGRAPH '85. https://doi.org/10.1145/325165.325242
 - Smith LK, Lelas JL, Kerrigan DC (2002). Gender differences in pelvic motions and center of mass displacement during walking: stereotypes quantified. J Womens Health Gend Based Med 11(5):453-458. [W, abstract]
 - Soucie JM et al. (2011). Range of motion measurements: reference values and a database for comparison studies. Haemophilia 17(3):500-507. https://pubmed.ncbi.nlm.nih.gov/21070485/

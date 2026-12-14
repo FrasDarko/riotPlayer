@@ -34,7 +34,8 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
   - Tools (1-5): Rectangle (drag), Polygon (click the corners; click the first, double-click or Enter to close),
     Freehand (draw an outline), Erase (click an obstacle), Place player (click).
   - Undo (Ctrl+Z), the default course, the test level, a flat floor, export / import JSON. The course is kept in the browser.
-  - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause.
+  - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause; "old climb" brings back
+    the climb before its rebuild, to compare.
   - Physics: every movement parameter as a slider (speeds, accelerations, gravity, jump, release cut, double jump, fall
     speed, step-up, coyote time, jump buffer, the drop a roll starts from, wall slide speed, wall jump out / up, the
     input lock after a wall jump, climbing speed, the climbable angles) with the resulting jump heights and landing

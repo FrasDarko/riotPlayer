@@ -133,6 +133,13 @@
     return (a + b) / 2;
   }
   const groundAt = (x, yNear) => surfaceAt(x, yNear, 16, 24);
+  // the surface between the bitmap's steps: the top of each 1/RES column averaged over a 1.5 u window, by its overlap -
+  // a slope's staircase of 2 cm cells becomes its line, and the answer changes continuously with x (the climbing feet
+  // followed the steps: 4 cm a frame, seen slowed down)
+  const surfaceSmooth = (x, yNear, up, down) => { const w = 0.75, c0 = Math.floor((x - w) * RES), c1 = Math.floor((x + w) * RES); let a = 0, n = 0;
+    for (let c = c0; c <= c1; c++) { const lo = Math.max(x - w, c / RES), hi = Math.min(x + w, (c + 1) / RES); if (hi <= lo) continue;
+      const g = surfaceAt((c + 0.5) / RES, yNear, up, down); if (g == null) continue; a += g * (hi - lo); n += hi - lo; }
+    return n > 0 ? a / n : null; };
 
   // ------------------------------------------------------------ player physics (as in the rock-terrain demo)
   const PL = { w: 18, h: 44, run: 240, walk: 35, accG: 2600, accA: 1500, grav: 2200, jump: 720, jump2: 640,
@@ -159,7 +166,7 @@
   const STEP = 1 / 120;
   const keys = { left: false, right: false, jump: false, walk: false };
   let player = null;
-  const settleP = p => { p.px = p.rx = p.x; p.py = p.ry = p.y; };
+  const settleP = p => { p.px = p.rx = p.x; p.py = p.ry = p.y; p.pvx = p.rvx = p.vx; p.pvy = p.rvy = p.vy; };
   function hit(x, y) {
     const x0 = x - PL.w / 2, x1 = x + PL.w / 2 - 0.01, y0 = y - PL.h, y1 = y - 0.01;
     for (let yy = y0; yy < y1; yy += 0.9) if (solidAt(x0, yy) || solidAt(x1, yy)) return true;
@@ -331,7 +338,7 @@
   const LEGS = [].concat(...['R', 'L'].map(s => ['thigh_', 'shank_', 'foot_', 'toes_'].map(b => b + s)));
   const UPPER = ['spine1', 'spine2', 'spine3', 'neck', 'head'].concat(...['R', 'L'].map(s => ['clavicle_', 'upperarm_', 'forearm_', 'hand_'].map(b => b + s)));
   function animate(dt) {   // dt: simulated seconds since the last frame
-    const p = player, x = p.rx, y = p.ry;
+    const p = player, x = p.rx, y = p.ry, vxA = p.rvx != null ? p.rvx : p.vx, vyA = p.rvy != null ? p.rvy : p.vy;
     const R = Rock.actor.rig, M = Rock.actor.motion, rig = ACT.rig || (ACT.rig = R.build(R.DEFAULT));
     // (climbing she faces up the slope, also going down it)
     if (p.climb) ACT.climbSide = p.climb.side;
@@ -354,9 +361,11 @@
       ACT.yawV = dt > 0 ? (ACT.yaw - y0) / dt : 0;
     }
     // (the speed she moves at: pressing into a wall the physics' speed goes up each step and to 0 at the wall - the gait
-    // and the idle took turns every frame; what she covered over the frame is no more than that)
-    const moved = ACT.px != null && dt > 0 ? Math.abs(p.x - ACT.px) / dt : Math.abs(p.vx); ACT.px = p.x;
-    const sp = Math.min(Math.abs(p.vx), moved * 1.1 + 2), rec = M.IDLE.recovery;
+    // and the idle took turns every frame; what she covered over the frame is no more than that. Covered as drawn - the
+    // box between its last two steps: slowed down (1/4, 1/10) most frames have no physics step, and the box's own
+    // position stood still in them - the gait and the idle took turns again)
+    const moved = ACT.px != null && dt > 0 ? Math.abs(x - ACT.px) / dt : Math.abs(vxA); ACT.px = x;
+    const sp = Math.min(Math.abs(vxA), moved * 1.1 + 2), rec = M.IDLE.recovery;
     ACT.exertion = sp > rec.runSpeed * PL.run ? Math.min(1, ACT.exertion + dt / rec.rise) : ACT.exertion * Math.exp(-dt / rec.tau);
     // the stop: the speed of the last ~0.15 s (the physics stops in ~0.1 s) sets the absorption (M.brakeAt), which
     // carries into a gait that starts again during it (a turn-around)
@@ -370,7 +379,7 @@
     const sumBrake = () => { const offs = [ACT.brake && ACT.brake.k, ACT.absorb && ACT.absorb.k].filter(Boolean);
       return offs.length ? offs.reduce((a, k) => ({ drop: a.drop + k.drop, back: a.back + k.back, lean: a.lean + k.lean }), { drop: 0, back: 0, lean: 0 }) : null; };
     let brake = sumBrake();
-    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake, stepDown: PL.step + 1, gripK: ACT.gripK || 0 };
+    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: vxA, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake, stepDown: PL.step + 1, gripK: ACT.gripK || 0 };
     const tplFeet = () => { const rt = R.fk(rig, R.ground(rig, { j: stand, yaw: ACT.yaw }, x, y, opts), opts), out = {};
       for (const s of ['R', 'L']) { const a = rt.by['shank_' + s].e, gs = [rt.points['heel_' + s][0], rt.points['ball_' + s][0]].map(px => groundAt(px, y)).filter(g => g != null);
         out[s] = gs.length ? [a[0], a[1] + Math.min(...gs) - y, a[2]] : a; }
@@ -494,7 +503,9 @@
       ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: moving ? 'gait' : 'idle', T: 0.2 };
       // (moving: the gait from the standing feet, the legs too blended from the climb's - its feet are down the slope,
       // out of the gait's reach)
-      if (moving) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, tplFeet(), { pose: ACT.lastPose }), true); ACT.mode = 'gait'; ACT.ubBlend.ids = UPPER.concat(LEGS); }
+      // (and the pelvis: on the slope it leans 13 deg; left out, the legs swung about the hips by 12 cm in a frame, seen
+      // slowed down)
+      if (moving) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, tplFeet(), { pose: ACT.lastPose }), true); ACT.mode = 'gait'; ACT.ubBlend.ids = ['pelvis'].concat(UPPER, LEGS); }
       else { const tf = tplFeet(), se = {};
         ['R', 'L'].forEach((s, i) => { se[s] = { from: cf[s].slice(), t: -i * 0.08, dur: 0.22 }; });
         ACT.mode = 'idle'; ACT.anchors = tf; ACT.settle = se; ACT.handover = true; }
@@ -535,7 +546,7 @@
       pose = M.wall(rig, ACT.wall, { x, y, side, surf, edge, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, proj: PROJ });
       ACT.vyAir = p.vy;
     } else if (ACT.mode === 'climb') {
-      pose = (ACT.climbOld ? M.climb : M.slope)(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => surfaceAt(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p),
+      pose = (ACT.climbOld ? M.climb : M.slope)(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => (ACT.climbOld ? surfaceAt : surfaceSmooth)(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p),
         cheat: ACT.cheat, base: stand, proj: PROJ });
       ACT.lastFeet = ACT.climb.feet;
     } else if (ACT.mode === 'slide') {
@@ -547,10 +558,10 @@
       // (in the air - off a slope -: the ground no lower than the box's bottom, so the roll goes with the box; its feet
       // not set down until then)
       const gr = p.onGround ? groundAt : (xx, yn) => { const g = surfaceAt(xx, yn, 16, 160); return g == null ? y : Math.min(g, y); };
-      pose = M.roll(rig, ACT.roll, { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: gr, air: !p.onGround });
+      pose = M.roll(rig, ACT.roll, { x, y, vx: vxA, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: gr, air: !p.onGround });
       ACT.lastFeet = ACT.roll.feet;
     } else if (ACT.mode === 'air') {
-      pose = M.air(rig, ACT.air, { x, y, vx: p.vx, vy: p.vy, g: PL.grav, maxFall: PL.maxFall, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, hw: PL.w / 2 - 1 });
+      pose = M.air(rig, ACT.air, { x, y, vx: vxA, vy: vyA, g: PL.grav, maxFall: PL.maxFall, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, hw: PL.w / 2 - 1 });
       ACT.vyAir = p.vy;
     } else if (ACT.mode === 'gait') {
       if (ACT.carry) { ACT.carry.t += dt; if (ACT.carry.t > 0.8) ACT.carry = null; }
@@ -799,9 +810,12 @@
     const real = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0); lastT = t;
     const dt = paused ? 0 : real * rate;
     acc += dt;
-    while (acc >= STEP) { player.px = player.x; player.py = player.y; step(STEP); acc -= STEP; }
+    while (acc >= STEP) { player.px = player.x; player.py = player.y; player.pvx = player.vx; player.pvy = player.vy; step(STEP); acc -= STEP; }
     const a = acc / STEP;
     player.rx = player.px + (player.x - player.px) * a; player.ry = player.py + (player.y - player.py) * a;
+    // (the speed too, between the last two steps: slowed down a step comes every few frames, and the poses that follow
+    // the speed - the stride, the lean, a stop - changed in those frames only)
+    player.rvx = player.pvx != null ? player.pvx + (player.vx - player.pvx) * a : player.vx; player.rvy = player.pvy != null ? player.pvy + (player.vy - player.pvy) * a : player.vy;
     const vw = cv.width / dpr / cam.zoom, vh = cv.height / dpr / cam.zoom;
     if (cam.follow) { const k = 1 - Math.exp(-7.7 * real); cam.x += (player.rx - vw / 2 - cam.x) * k; cam.y += (player.ry - PL.h / 2 - vh * 0.6 - cam.y) * k; }
     const proj = animate(dt);

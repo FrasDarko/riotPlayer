@@ -377,3 +377,38 @@ never cut off or jerk, always blend into the next.
   runs at the course's edge sometimes flickers idle / gait / idle; going down the climbing section a slide shows for a
   few frames at a top before she leaves it (the box rests on its corner); rolls in a chain pause their turn between
   them (each eases in and out).
+
+**2026-12-14, evening (3): the slope generator finished; slow motion.** The user: finish the climb - the quality of the
+motion and its fluidity are the measure; and first: why does everything work so badly at 1/4 and 1/10 speed.
+- Slow motion (`src/playground.js`): the generator was picked by the physics box's speed, and slowed down most frames
+  have no physics step - the box stood still, the speed read 0, and the mode flapped gait / idle (548 switches in 3 s at
+  1/4). The speed is now measured from the drawn (interpolated) position, and the generators get the velocity
+  interpolated between steps (`rvx`, `rvy`). The climb reads the ground averaged over 1.5 u (`surfaceSmooth`: the 2 cm
+  cells made a 60 deg slope a staircase). A rate harness measures every joint's acceleration in simulated time per
+  frame at 1, 1/4 and 1/10 (a one-frame jump shows 16x larger at 1/4 than at 1x).
+- Gait: at a ramp's foot a landing foot jumped back 36-64 cm (the contact searched a new foothold) - footholds at the
+  contact are fixed now, the pelvis pre-lowered, the foot planted where the swing predicted; the toe-off snapped the
+  ankle and the toes by 11 cm (now blended from the stance's angles over `liftBlend`, the toes about their real joint);
+  the swing ankle turns at most `swingRelRate`; the predicted footprint's shift and height are followed by springs.
+  The pelvis lowered to reach a foot, and the height a trailing leg held it at, are let go by springs when the leg
+  lifts off (`lowerOmega`; they jumped 6.5 cm at every toe-off of a walk).
+- Slope (`SLOPE`, `slope`): the right hand stabs the knob on its own cycle with the opposite foot (minimum-jerk path,
+  lifted off the slope, dug in at the end), the wrist and forearm solved for the stab direction; the left arm carries
+  the bottle, blended from the swinging arm in place (wrist and elbow side) before its IK; the arms' weight `kArm`
+  follows the slope's angle (30-45 deg) by a spring; the arms blended in joint angles (`blendJ`: rotations ~180 deg
+  apart left the joint's range half way and the clamp jumped the hand 70 cm); the bat's clearance faded in and out
+  (`kArm` 0.3-0.7) instead of switched. Legs: the predicted hold followed by springs (x, height, pitch); the swing
+  waits where the hip cannot flex further - held in the world, let go by a spring (`holdW`) - and plants only at its
+  path's end; soft reach at both ends (the leg's length, the knee's 138 deg); the knee's pole kept from the last frame
+  where the leg is folded (the gait hands a running swing over at the buttocks); the swing leg's hip and knee come to
+  their limits softly (`softJ`); the swing path lifted off the ground by a softplus. Out of the climb the pelvis is
+  blended too (it leans 13 deg on the slope: the legs swung 12 cm in a frame).
+- Measured (largest joint acceleration, m/s^2 of simulated time; 1x / 1/4): the climb in the default course 1.2 / 4.4
+  thousand (was 2.8 / 44.7), the Test level's walk-climb 1.2 / 4.5 (was 6.9 / 44), run-climb 1.9 / 11 (was 5.1 / 49);
+  walking 0.5 / 4.7 (was 0.6 / 9.8). At 1/10 the box's straight-line interpolation between physics steps multiplies
+  every kink of its path five-fold.
+- Self test 57/58 (the old gait sole at 3.5 m/s). The old climb stays behind the page's "old climb" switch.
+- Open: one jerk at the top of the Test level's 60 deg slope (a swing sliding up the face, 1/4: 11 thousand); running
+  into a slope the physics cuts the speed in one step (240 -> 116 u/s) and the gait's setup with it (1/4: ~11
+  thousand); the stop into the idle and landings at 1/10; the climb's exit blends the legs for 0.2 s, the planted foot
+  sliding with the body meanwhile.
