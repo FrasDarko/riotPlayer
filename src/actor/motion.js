@@ -423,7 +423,10 @@
     const R = RIG(), G = GAIT, S = rig.S, yaw = inp.yaw || 0, dir = Math.cos(yaw * Math.PI / 180) >= 0 ? 1 : -1, d2r = Math.PI / 180;
     const vx = inp.vx || 0, v = Math.abs(vx) * 0.01 / S, dt = inp.dt || 0;   // world units -> m/s: 1 u = 1 / S cm
     if (st.runK == null) { st.runT = v > (G.switchUp + G.switchDown) / 2 ? 1 : 0; st.runK = st.runT; }
-    const Pw = modeSetup(rig, v, false), Pr = modeSetup(rig, v, true), P = mixSetup(Pw, Pr, st.runK), runK = st.runK, run = runK >= 0.5;
+    // (each setup within its mode's range: the mix lasts a step, and a game's start reaches a sprint well within it - the
+    // walk regressions at 9 m/s put the pelvis near the floor, a squat in every standing start)
+    const Pw = modeSetup(rig, Math.min(v, G.switchUp + 0.4), false), Pr = modeSetup(rig, Math.max(v, G.switchDown - 0.4), true);
+    const P = mixSetup(Pw, Pr, st.runK), runK = st.runK, run = runK >= 0.5;
     const Lu = P.Lu, duty = P.duty;
     const dx = st.x != null ? inp.x - st.x : 0;
     st.x = inp.x;
@@ -754,7 +757,7 @@
   function gaitStart(rig, st, inp, feet) {
     const S = rig.S, dir = Math.cos((inp.yaw || 0) * Math.PI / 180) >= 0 ? 1 : -1;
     for (const k in st) delete st[k];
-    const g0 = gait(rig, st, Object.assign({}, inp, { dt: 0 }));   // a first call sets up the setup and feet
+    gait(rig, st, Object.assign({}, inp, { dt: 0 }));   // a first call sets up the setup and feet
     const duty = st.params.duty, behind = (feet.R[0] - feet.L[0]) * dir < 0 ? 'R' : 'L';
     st.phase = behind === 'R' ? (duty + 0.02) % 1 : (duty + 0.02 + 0.5) % 1;
     for (const s of ['R', 'L']) {
@@ -766,7 +769,9 @@
     }
     st.gW = null;   // (the support level starts on these feet)
     st.x = inp.x;
-    return g0;
+    // the first frame's pose on the standing feet (the first call's pose had the gait's own footprints: a one-frame knee
+    // bend in every start)
+    return gait(rig, st, Object.assign({}, inp, { dt: 0 }));
   }
 
   function selfTest() {
