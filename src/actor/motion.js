@@ -786,6 +786,153 @@
     return pose;
   }
 
+  // ---------------------------------------------------------------- phase 3: AIR (take-off, flight, landing)
+  // Numbers: notes/jumps_acrobatics_kinematics.md (JAK) and notes/aerial_landing.md (AL).
+  // RESPONSIVE: the physics jumps on the press frame, and its height follows how long the key is held. No
+  // counter-movement (a real one takes 0.75-0.9 s, JAK 1a): the take-off extension is shown in the first ~0.1 s of the
+  // ascent instead (AL 6). The game jump is ~9x a real one in space but timed like one (AL 2), so every duration here is
+  // real time and every pose a joint angle. THE CENTRE OF MASS STAYS ON THE PHYSICS PATH: the body is posed, then placed
+  // so that its centre of mass is where the standing body's would be over the collision box.
+  // airStart(rig, st, { kind: 'jump' | 'fall', prevPose, prevY (its box bottom), lead: 'R' | 'L' | null, run: 0..1 }) once on
+  // leaving the ground;
+  // air(rig, st, { x, y (the box bottom), vx, vy (units/s, y down), g, maxFall, dt, yaw, cheat, base, ground }) -> pose
+  // every frame; airDouble(st, flip) on a second take-off in the air (flip: a front salto when there is time for one).
+  const AIR = {
+    // legs [hip flexion, knee flexion, ankle (+ dorsiflexion)], degrees
+    legs: {
+      ext: [-8, 4, -35],          // take-off: hip and knee extended, ankle plantarflexed (back tuck at TO: hip 179-186 incl, JAK 4a) [D]
+      extLead: [70, 100, -10],    // running take-off, the swing leg: knee 77 incl = 103 flexion at TO (high jump, women, JAK 1b)
+      extTrail: [-15, 10, -35],   // running take-off, the push-off leg extended behind [D]
+      tuck: [62, 100, -20],       // flight: the knees drawn up (no data on the apex pose, JAK gaps) [D]
+      tuckLead: [70, 85, -15], tuckTrail: [30, 100, -25],
+      land: [18, 22, -14],        // initial contact: hip 26-52 (less here: the trunk leans), knee 22-28, ankle PF 16-19 (MAN22, JAK 3a)
+      landLead: [30, 25, -12], landTrail: [12, 25, -14],
+      fall: [22, 40, -20],        // walked off a ledge: legs loosely bent [D]
+      flip: [120, 130, -20]       // the salto's tuck (POSES.tuck)
+    },
+    // arms [shoulder flexion, abduction, twist, elbow flexion]; R carries the bat, L the bottle: the loaded arms swing less
+    // (JAK 8: 60-75 % of a gymnast's) [D]
+    arms: {
+      ext: { R: [55, 15, 0, 35], L: [80, 15, 0, 30] },     // the swing ends high at TO (shoulder 115-162 incl in back tucks, JAK 4a)
+      tuck: { R: [30, 18, 0, 60], L: [35, 18, 0, 50] },
+      land: { R: [30, 22, 0, 45], L: [40, 22, 0, 40] },     // forward against the forward trunk (no source has landing arms, JAK 3) [D]
+      fall: { R: [25, 50, 0, 30], L: [25, 50, 0, 30] },     // out for balance [D]
+      flip: { R: [65, 20, 0, 100], L: [65, 20, 0, 100] }    // hugging the knees [D]
+    },
+    lean: { ext: -5, tuck: 10, land: 15, fall: 5 },         // trunk (+ forward); at contact 6-22 deg (MAN22)
+    curl: { spine1: 40, spine2: 18, spine3: 6, neck: 20 },  // the salto's round back (POSES.tuck)
+    tEnter: 0.1,              // s: from the pose on the ground into the air schedule (shows the take-off extension) [D]
+    tExt: [0.06, 0.24],       // s after take-off: the extension held until, drawn into the tuck by [D]
+    tLand: [0.24, 0.06],      // s before the predicted contact: the legs reach for the ground from, complete at (AL 6: 100-200 ms) [D]
+    flip: { min: 0.38, max: 0.55, margin: 0.1 }   // s: a salto's duration (back tuck flight 0.49-0.63 s, ~2 rev/s; JAK 4a, 8)
+  };
+  const LIMB = ['thigh_R', 'thigh_L', 'shank_R', 'shank_L', 'foot_R', 'foot_L', 'upperarm_R', 'upperarm_L', 'forearm_R', 'forearm_L'];
+  // when and where the collision box lands: its bottom (x, y) moving with (vx, vy) under g (units, y down) until the ground
+  // (ground(x, yNear)) is reached under one of three points across the box (half width hw) -> { t, x, y } or null
+  function predictLanding(inp) {
+    const g = inp.g, gr = inp.ground, hw = inp.hw != null ? inp.hw : 8, maxFall = inp.maxFall || Infinity, dt = 1 / 120;
+    if (!gr || !(g > 0)) return null;
+    let x = inp.x, y = inp.y, vy = inp.vy;
+    for (let t = 0; t < 3; t += dt) {
+      const vy1 = Math.min(maxFall, vy + g * dt), y1 = y + vy1 * dt, x1 = x + (inp.vx || 0) * dt;
+      if (vy1 > 0) {
+        let top = Infinity;
+        for (const o of [-hw, 0, hw]) { const gy = gr(x1 + o, y); if (gy != null && gy >= y - 1e-6 && gy <= y1) top = Math.min(top, gy); }
+        if (top < Infinity) return { t: t + dt * Math.max(0, Math.min(1, (top - y) / Math.max(1e-9, y1 - y))), x: x1, y: top };
+      }
+      x = x1; y = y1; vy = vy1;
+    }
+    return null;
+  }
+  function airStart(rig, st, inp) {
+    const R = RIG(), pp = inp.prevPose;
+    for (const k in st) delete st[k];
+    st.t = 0; st.kind = inp.kind || 'jump'; st.lead = inp.lead || null; st.run = Math.max(0, Math.min(1, inp.run || 0));
+    // the limbs of the pose on the ground (joint parameters), blended into the air schedule
+    st.from = {};
+    if (pp) for (const id of LIMB) st.from[id] = pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : pp.j && pp.j[id] ? pp.j[id].slice() : null;
+    st.prevRootRel = pp && pp.root && inp.prevY != null ? pp.root[1] - inp.prevY : null;   // (the pelvis over the box)
+  }
+  function airDouble(st, flip) {
+    st.wantFlip = flip !== false; st.flip = null;   // (planned in the next air() call, on the new trajectory)
+    // a second take-off: a fresh extension and tuck from the pose it has now
+    st.kind = 'jump'; st.t = 0; st.from = st.cur || {}; st.lead = null;
+  }
+  function air(rig, st, inp) {
+    const R = RIG(), A = AIR, L = A.legs, yaw = inp.yaw || 0, fo = { cheat: inp.cheat }, base = inp.base || R.POSES.stand, dt = inp.dt || 0;
+    st.t = (st.t || 0) + dt;
+    const t = st.t, land = predictLanding(inp), tl = land ? land.t : Infinity;
+    st.landing = land;
+    // a salto needs the time to finish before the contact (else only the tuck)
+    if (st.wantFlip) { const F = A.flip, T = land ? land.t - F.margin : F.max; st.flip = T >= F.min ? { t: 0, T: Math.min(F.max, T) } : null; st.wantFlip = false; }
+    const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
+    const wTuck = smooth((t - A.tExt[0]) / (A.tExt[1] - A.tExt[0])), wLand = smooth((A.tLand[0] - tl) / (A.tLand[0] - A.tLand[1])), wIn = smooth(t / A.tEnter);
+    // the salto: the tuck closes in its first quarter and opens in its last third (rotation slows: the kick-out, AL 2)
+    let sF = 0;
+    if (st.flip) { st.flip.t += dt; sF = Math.min(1, st.flip.t / st.flip.T); }
+    const tuckF = st.flip ? smooth(sF / 0.25) * (1 - smooth((sF - 0.67) / 0.33)) : 0;
+    const legFor = s => {
+      const role = st.lead ? (s === st.lead ? 'Lead' : 'Trail') : null, k = role ? st.run : 0;
+      const pick = n => role && L[n + role] ? mix(L[n], L[n + role], k) : L[n];
+      const p = st.kind === 'fall' ? L.fall : mix(pick('ext'), pick('tuck'), wTuck);
+      return mix(mix(p, L.flip, tuckF), pick('land'), wLand);
+    };
+    const armFor = s => { const M = A.arms, p = st.kind === 'fall' ? M.fall[s] : mix(M.ext[s], M.tuck[s], wTuck); return mix(mix(p, M.flip[s], tuckF), M.land[s], wLand); };
+    const lean0 = st.kind === 'fall' ? A.lean.fall : A.lean.ext + (A.lean.tuck - A.lean.ext) * wTuck;
+    const j = JSON.parse(JSON.stringify(base)), add = (id, i, v) => { const a = j[id] = (j[id] || [0, 0, 0]).slice(); a[i] += v; };
+    leanTrunk(add, lean0 + (A.lean.land - lean0) * wLand);
+    for (const id in A.curl) add(id, 0, A.curl[id] * tuckF);
+    const cur = {};
+    for (const s of ['R', 'L']) {
+      const lg = legFor(s), am = armFor(s), b = id => base[id] || [0, 0, 0];
+      cur['thigh_' + s] = [lg[0], b('thigh_' + s)[1], 0]; cur['shank_' + s] = [lg[1], 0, 0]; cur['foot_' + s] = [lg[2], 0, 0];
+      cur['upperarm_' + s] = [am[0], am[1], am[2]]; cur['forearm_' + s] = [am[3], 0, b('forearm_' + s)[2]];
+    }
+    for (const id of LIMB) { const f = st.from && st.from[id]; j[id] = f && wIn < 1 ? mix(f, cur[id], wIn) : cur[id]; }
+    st.cur = {}; for (const id of LIMB) st.cur[id] = j[id].slice();
+    const pose = { j, q: {}, yaw, root: [0, 0, 0] };
+    // (a salto turns the whole body forward, 2 pi over its duration, fastest in the tuck)
+    if (st.flip) { pose.spin = -2 * Math.PI * (sF - Math.sin(2 * Math.PI * sF) / (2 * Math.PI)); if (sF >= 1) { st.flip = null; pose.spin = 0; } }
+    // the centre of mass where the standing body's is over the collision box
+    const tpl = R.ground(rig, { j: base, yaw }, inp.x, inp.y, fo), comT = R.fk(rig, tpl, fo).com;
+    pose.root = tpl.root.slice();
+    pose.root = V.add(pose.root, V.sub(comT, R.fk(rig, pose, fo).com));
+    // (leaving the ground, the pelvis height of the pose on the ground fades out over ~0.1 s: a walk off a ledge starts
+    // at rest; a jump is too fast for it to show)
+    if (st.prevRootRel != null) { st.carry = { d: st.prevRootRel - (pose.root[1] - inp.y), t0: t }; st.prevRootRel = null; }
+    if (st.carry) pose.root[1] += st.carry.d * Math.exp(-(t - st.carry.t0) / 0.08);
+    // never below the ground (the take-off frames: plantarflexed feet over the ground the box still stands on); not for
+    // ground above the box (a foot still over the ledge it walked off: lifting the body for it jumped 17 cm)
+    if (inp.ground) {
+      const r = R.fk(rig, pose, fo); let pen = 0;
+      for (const s of ['R', 'L']) for (const k of ['heel_', 'ball_', 'tip_']) { const pt = r.points[k + s], gy = inp.ground(pt[0], inp.y); if (gy != null && gy > inp.y - 2 * rig.S && pt[1] > gy) pen = Math.max(pen, pt[1] - gy); }
+      if (pen > 0) pose.root[1] -= pen;
+    }
+    st.params = { tl, wLand, wTuck, flip: !!st.flip };
+    return pose;
+  }
+  // LANDING. The impact speed maps to the real drop height with the same fall time (AL 2: h = 4.905 (v / g)^2 m; the
+  // game's full jump -> 0.53 m); the peak knee flexion and the time to it follow measured landings from that height:
+  // step-offs of 0.22-0.44 m natural 51-67 deg (VER17), female drops of 0.31-0.53 m 80-100 (MAN22, POL10), soft 117 from
+  // 0.6 m (AL 4), parkour squats 116-134 from 0.9-2.7 m (DAI20); contact -> deepest 170-225 ms stiff, 290-380 ms in a
+  // squat (DAI20) [D: the tables between them]. landing(vy, g, run) once at contact -> L; landAt(t, L) -> { drop, back, lean }
+  // (as BRAKE) or null when it is over.
+  const LAND = { knee: [[0, 10], [0.1, 35], [0.3, 60], [0.53, 90], [1, 115], [2.5, 130]], tPeak: [[0, 0.1], [0.3, 0.17], [0.53, 0.22], [1, 0.3], [2.5, 0.32]],
+    rec: 0.35, legLen: 85, back: 0.25, lean: 0.35, run: 0.6 };
+  // (run 0..1: landing into a run the body goes on forward over the leading leg instead of sinking onto both - DAI20's
+  // rolls keep the horizontal speed - so the dip is smaller: x (1 - LAND.run x run) [D]; the full one put her on her knee)
+  function landing(vy, g, run) {
+    const tf = Math.max(0, vy) / g, h = 4.905 * tf * tf, knee = lerpTab(LAND.knee, h), k = 1 - LAND.run * Math.max(0, Math.min(1, run || 0));
+    return { h, knee: knee * k, kneeFull: knee, tp: lerpTab(LAND.tPeak, h), drop: k * LAND.legLen * (1 - Math.cos(knee / 2 * Math.PI / 180)) };
+  }
+  function landAt(t, L) {
+    if (!L || t > L.tp + LAND.rec) return null;
+    // (a critically damped response to the impact: the pelvis keeps the body's downward speed at contact, stops at the
+    // deepest point; then a smooth recovery)
+    const k = t < L.tp ? (t / L.tp) * Math.exp(1 - t / L.tp) : 0.5 * (1 + Math.cos(Math.PI * (t - L.tp) / LAND.rec));
+    return { drop: L.drop * k, back: LAND.back * L.drop * k, lean: LAND.lean * L.knee * k };
+  }
+
   // THE BAT CLEARS THE HEAD. Running, the bat arm swings forward with the elbow at ~90 deg and the barrel up: from ~4 m/s
   // its axis passed 4 cm from the head's centre (through the head). The carry keeps the barrel BAT_CLEAR cm from the head
   // centre (the head's half length 9.75 + the barrel's radius ~3.3 + a margin) by deviating the wrist further to the
@@ -808,15 +955,28 @@
 
   // start walking from standing: the gait's feet begin where the standing feet are (both planted), the foot behind the
   // direction of travel lifts off first; inp as for gait(), feet = { R, L } world ankle positions
-  function gaitStart(rig, st, inp, feet) {
-    const S = rig.S, dir = Math.cos((inp.yaw || 0) * Math.PI / 180) >= 0 ? 1 : -1;
+  // land: { pose } - a landing at speed: the foot ahead (in the air pose) lands at the start of its stance, the other
+  // goes on swinging from the angles it has in the air pose (a two-foot start would lift both at once at a run's 22 %
+  // stance share: the feet jumped 30 cm)
+  function gaitStart(rig, st, inp, feet, land) {
+    const R = RIG(), S = rig.S, dir = Math.cos((inp.yaw || 0) * Math.PI / 180) >= 0 ? 1 : -1, d2r = Math.PI / 180;
     for (const k in st) delete st[k];
     gait(rig, st, Object.assign({}, inp, { dt: 0 }));   // a first call sets up the setup and feet
-    const duty = st.params.duty, behind = (feet.R[0] - feet.L[0]) * dir < 0 ? 'R' : 'L';
-    st.phase = behind === 'R' ? (duty + 0.02) % 1 : (duty + 0.02 + 0.5) % 1;
+    const duty = st.params.duty, behind = (feet.R[0] - feet.L[0]) * dir < 0 ? 'R' : 'L', ahead = behind === 'R' ? 'L' : 'R';
+    const pOf = (ph, s) => (ph + (s === 'R' ? 0 : 0.5)) % 1;
+    st.phase = land ? pOf(0.03, ahead) : behind === 'R' ? (duty + 0.02) % 1 : (duty + 0.02 + 0.5) % 1;
+    const fo = { cheat: inp.cheat }, ra = land ? R.fk(rig, land.pose, fo) : null;
     for (const s of ['R', 'L']) {
       const f = st.feet[s], a = feet[s];
-      f.stance = true; f.extra = 0; f.p = (st.phase + (s === 'R' ? 0 : 0.5)) % 1;
+      f.extra = 0; f.p = pOf(st.phase, s);
+      if (land && s !== ahead) {
+        // (the swing goes on from the leg's angles in the air: thigh and shank from the vertical, in the facing frame)
+        const fwd = Q.rotate(ra.Rw, [1, 0, 0]), up = Q.rotate(ra.Rw, [0, 1, 0]), H = ra.by['thigh_' + s].p, K = ra.by['shank_' + s].p, E = ra.by['shank_' + s].e;
+        const ang = (p0, p1) => { const v = V.sub(p1, p0); return Math.atan2(V.dot(v, fwd), -V.dot(v, up)) / d2r; };
+        f.stance = false; f.pLo = f.p; f.u = 0; f.loAng = [ang(H, K), ang(K, E)];
+        continue;
+      }
+      f.stance = true;
       // the heel's position below that ankle, on the ground there (inp.ground as in gait())
       const fh = footholdAt(S, dir, x => { const g = inp.ground ? inp.ground(x, inp.y) : inp.y; return g == null || !isFinite(g) ? null : g; }, a[0] - dir * 6 * S, true, inp.y);
       f.fp = [fh.x, fh.y, a[2]]; f.slope = fh.slope;
@@ -887,10 +1047,30 @@
       ok('standing start into a sprint: no squat', dropStart <= dropRun + 0.5, 'pelvis drop ' + dropStart.toFixed(1) + ' cm in the first 0.5 s, ' + dropRun.toFixed(1) + ' cm running');
 
     }
+    // the air: a full jump with a double jump at its apex, over flat ground (the playground's physics: 2200 u/s^2,
+    // 720 / 640 u/s, 120 Hz): the centre of mass on the box's path (above 0.8 m, where the ground does not push the feet),
+    // the salto a full turn, done before the contact
+    { const gs = {}, g = 2200, dt = 1 / 120, base = RIG().POSES.stand, ground = () => 0;
+      const c0 = R.fk(rig, R.ground(rig, { j: base, yaw: 0 }, 0, 0, fo), fo).com;
+      let x = 0, y = 0, vx = 120, vy = -720, err = 0, spinMax = 0, spinAtLand = null, i = 0;
+      airStart(rig, gs, { kind: 'jump' });
+      for (; i < 600; i++) {
+        vy += g * dt; x += vx * dt; y += vy * dt;
+        if (i === 38) { vy = -640; airDouble(gs, true); }
+        if (y >= 0) break;
+        const pose = air(rig, gs, { x, y, vx, vy, g, dt, yaw: 0, cheat: fo.cheat, base, ground }), r = R.fk(rig, pose, fo);
+        if (y < -20) err = Math.max(err, V.len(V.sub(r.com, V.add(c0, [x, y, 0]))) / S);
+        spinMax = Math.max(spinMax, Math.abs(pose.spin || 0)); spinAtLand = pose.spin || 0;
+      }
+      ok('air: the centre of mass on the physics path', err < 0.5, 'max ' + err.toFixed(2) + ' cm off');
+      ok('air: the double jump\'s salto turns once, done by the contact', Math.abs(spinMax - 2 * Math.PI) < 0.05 && Math.abs(spinAtLand) < 1e-6, 'turned ' + (spinMax * 180 / Math.PI).toFixed(0) + ' deg; landed after ' + (i * dt).toFixed(2) + ' s');
+      const L0 = landing(720, g), L1 = landing(300, g);
+      ok('landing: a full jump lands soft, a hop stiff', L0.knee >= 80 && L0.knee <= 117 && L1.knee < 60, 'full jump: drop ' + L0.h.toFixed(2) + ' m equivalent -> knee ' + L0.knee.toFixed(0) + ' deg in ' + (L0.tp * 1000).toFixed(0) + ' ms; hop: ' + L1.h.toFixed(2) + ' m -> ' + L1.knee.toFixed(0) + ' deg');
+    }
     return res;
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.motion = { IDLE, BRAKE, brakeAt, idle, weight, GAIT, gaitParams, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
+  Rock.actor.motion = { IDLE, BRAKE, brakeAt, AIR, LAND, air, airStart, airDouble, predictLanding, landing, landAt, idle, weight, GAIT, gaitParams, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
   (Rock.modules = Rock.modules || {}).actorMotion = actorMotionModule;
 })(globalThis.Rock = globalThis.Rock || {});

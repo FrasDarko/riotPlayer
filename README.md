@@ -11,11 +11,14 @@ Split out of the rock-terrain demo (terrainGen, branch `proceduralAnimation`) on
 No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 
 - `index.html` - **test course**. Run and jump over obstacles; draw new ones with the mouse.
-  - ← → / A D run, hold Shift to walk, ↑ / W / Z / Space jump, R back to the start.
+  - ← → / A D run, hold Shift to walk, ↑ / W / Z / Space jump (hold for higher; again in the air: a double jump with a
+    salto), R back to the start.
   - Tools (1-5): Rectangle (drag), Polygon (click the corners; click the first, double-click or Enter to close),
     Freehand (draw an outline), Erase (click an obstacle), Place player (click).
   - Undo (Ctrl+Z), the default course, a flat floor, export / import JSON. The course is kept in the browser.
-  - Right or middle drag pans, the wheel zooms; top speed, style level, slow motion (¼×, 1/10×), pause.
+  - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause.
+  - Physics: every movement parameter as a slider (speeds, accelerations, gravity, jump, release cut, double jump, fall
+    speed, step-up, coyote time, jump buffer) with the resulting jump heights; kept in the browser.
 - `tools/rig.html` - **rig tool**: poses, idle, walk / run at any speed, accelerate / brake, turns, the style level,
   joint editor, self tests.
 
@@ -32,4 +35,4 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 
 ## Next
 
-Phase 3: jumps (take-off, flight, landing). See `docs/animation/PLAN.md`.
+Phase 3 (jumps) is in; open items and phase 4 (acrobatics: wall slide, wall jump) in `docs/animation/PLAN.md`.

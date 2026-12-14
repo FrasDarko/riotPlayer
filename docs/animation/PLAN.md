@@ -154,3 +154,24 @@ not leave time for; a start lean of the whole body (legs too). Next: phase 3 (ju
 **2026-12-14:** the player animation moved out of the rock-terrain demo (terrainGen, branch `proceduralAnimation`,
 commit 1934d01) into its own project `player_anim`, with `tools/rig.html` and a test course (`index.html`) in place of
 the terrain: obstacles drawn with the mouse (rectangle, polygon, freehand), erase, undo, export / import.
+
+**2026-12-14, later: running fixes and phase 3 (jumps) in.** The user: the game must stay responsive; the jump height
+follows how long the key is held (the physics cuts the rise on release, `PL.cut`); the movement parameters are sliders
+on the test course (Physics card, kept in the browser).
+- Fixed: a squat in every standing start (the walk setup evaluated at sprint speed during the walk / run mix: each setup
+  now within its mode's range); a 7.5 cm dip at the first contact (a foot landing out of reach lands where the leg
+  reached); the bat through the head from 4 m/s (`batClear`: 14 cm from the head centre by wrist deviation, then the
+  elbow; also after the style springs); the stop (`brakeAt`: the pelvis drops and moves back, the trunk leans back, from
+  the start of the deceleration, carried into a restarting gait); generator hand-overs keep the pelvis where the old
+  generator left it (playground `ACT.carry`, fades in 0.12 s).
+- Phase 3 (`air`, `airStart`, `airDouble`, `predictLanding`, `landing`, `landAt` in `src/actor/motion.js`; `pose.spin` in
+  `rig.fk`): no counter-movement (impulse on the press frame), the take-off extension shown in the first 0.1 s; knees up
+  in flight; a running take-off with the swing leg leading; the legs reach for the predicted contact from 0.24 s before
+  it; a walk off a ledge (loose legs, arms out); the double jump is a front salto (tuck, 2 pi about the centre of mass,
+  done 0.1 s before the contact, else only a tuck). The centre of mass stays on the physics path (0.00 cm in the self
+  test). Landing: the impact speed -> the real drop height with the same fall time -> peak knee flexion and time to it
+  (full jump 0.53 m -> 89 deg in 0.22 s; a hop stiff), smaller landing into a run (the run goes on over the leading leg).
+  Self test 42/44 (the two old running-toe dips).
+- Open: arms and the bat during a salto are posed, not planned against the body; landing on one foot from a run (now two
+  feet, the swing leg goes on); a roll for big drops (h_eq > 0.75 m: a 9 g fall reaches it only from ~6 m); wall slide
+  and wall jump (phase 4).
