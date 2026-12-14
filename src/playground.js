@@ -11,7 +11,7 @@
   const $ = s => document.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // ------------------------------------------------------------ world and the default course
-  const W = 2400, H = 700, FLOOR = 560, RES = 2, STORE = 'playerAnim.course.v1';
+  const W = 3200, H = 700, FLOOR = 560, RES = 2, STORE = 'playerAnim.course.v2';   // (v2: the climbing section)
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   function defaultCourse() {
     const P = [];
@@ -35,7 +35,59 @@
     // stairs down from nothing: a staircase of 8 steps, 5 u high, 14 u deep
     for (let i = 0; i < 6; i++) P.push(rect(1900 + i * 14, FLOOR - 30 + i * 5, 2010, FLOOR - 25 + i * 5));
     P.push(rect(1900, FLOOR - 30, 1910, FLOOR));
+    // STEEP GROUND, climbed on all fours (PL.climbMin..climbMax): 45 deg up 40 u (1.6 m), a ledge, 60 deg up 60 u, a
+    // ledge, 68 deg up 40 u to a top and a sheer drop of 140 u (5.6 m: a roll); then a round hill, 56 deg at its steepest
+    const t45 = Math.tan(45 * Math.PI / 180), t60 = Math.tan(60 * Math.PI / 180), t68 = Math.tan(68 * Math.PI / 180);
+    let cx = 2120, cy = FLOOR;
+    const cl = [[cx, cy]];
+    cx += 40 / t45; cy -= 40; cl.push([cx, cy]); cx += 60; cl.push([cx, cy]);
+    cx += 60 / t60; cy -= 60; cl.push([cx, cy]); cx += 50; cl.push([cx, cy]);
+    cx += 40 / t68; cy -= 40; cl.push([cx, cy]); cx += 90; cl.push([cx, cy]);
+    cl.push([cx, FLOOR]);
+    P.push(cl);
+    const hill = [], hx = 2680, hw = 170, hh = 80;   // (1 - cos: the steepest slope atan(hh pi / hw) = 56 deg)
+    for (let k = 0; k <= 40; k++) { const u = k / 40; hill.push([hx + u * hw, FLOOR - hh * (1 - Math.cos(2 * Math.PI * u)) / 2]); }
+    P.push(hill);
     P.push(rect(W - 30, FLOOR - 120, W, FLOOR));                                 // the end wall
+    return P;
+  }
+  // THE TEST LEVEL (the user, 2026-12-14: a level with a bigger hill, a double wall jump and the other obstacles, to try
+  // every feature of the animation), left to right: steps (16 / 32 / 48 cm), pebbly ground, a gap (1.6 m), a ledge
+  // (88 cm), a 20 deg ramp to a 2.4 m drop (a roll at a run), a chimney - a block hanging 2.24 m over the floor and a
+  // tower 1.6 m beyond it, 10 m high: under the block, then wall jumps between the two up to the block's top and on to
+  // the tower; off its far side a 10 m drop -, a thin platform 6 m up (a double jump; she can walk under it), the steep
+  // ground (45 / 60 / 68 deg, climbed) with a 50 deg slope down its far side (fast: off its top into a roll, slow: on her
+  // heels), a big hill (8 m: up to 46 deg - its middle climbed -, a flat top, 50 deg down from a sharp edge), stairs
+  // down from a block (1.2 m up: a jump), a pit (2.4 m deep) and the end wall
+  function testLevel() {
+    const P = [], F = FLOOR, d2r = Math.PI / 180;
+    P.push([[0, F], [560, F], [560, H], [0, H]]);
+    P.push([[600, F], [2800, F], [2800, H], [600, H]]);
+    P.push([[2800, F + 60], [2880, F + 60], [2880, H], [2800, H]]);
+    P.push([[2880, F], [W, F], [W, H], [2880, H]]);
+    P.push(rect(160, F - 4, 300, F)); P.push(rect(190, F - 8, 270, F - 4)); P.push(rect(215, F - 12, 245, F - 8));
+    const bump = []; for (let x = 340; x <= 500; x += 4) bump.push([x, F - 1.5 - 1.2 * Math.sin(x / 6) - 0.8 * Math.sin(x / 2.3 + 1)]);
+    P.push(bump.concat([[500, F], [340, F]]));
+    P.push(rect(660, F - 22, 760, F));
+    P.push([[820, F], [820 + 60 / Math.tan(20 * d2r), F - 60], [1040, F - 60], [1040, F]]);
+    P.push(rect(1100, F - 200, 1140, F - 56));
+    P.push(rect(1180, F - 250, 1230, F));
+    P.push(rect(1380, F - 150, 1470, F - 138));
+    const t = a => Math.tan(a * d2r);
+    let cx = 1560, cy = F;
+    const cl = [[cx, cy]];
+    cx += 40 / t(45); cy -= 40; cl.push([cx, cy]); cx += 50; cl.push([cx, cy]);
+    cx += 60 / t(60); cy -= 60; cl.push([cx, cy]); cx += 40; cl.push([cx, cy]);
+    cx += 40 / t(68); cy -= 40; cl.push([cx, cy]); cx += 60; cl.push([cx, cy]);
+    cx += 140 / t(50); cl.push([cx, F]);
+    P.push(cl);
+    const hill = [], hx = 2000, hw = 300, hh = 200, top = 60;
+    for (let k = 0; k <= 30; k++) { const u = k / 30; hill.push([hx + u * hw, F - hh * (1 - Math.cos(Math.PI * u)) / 2]); }
+    hill.push([hx + hw + top, F - hh], [hx + hw + top + hh / t(50), F]);
+    P.push(hill);
+    for (let i = 0; i < 6; i++) P.push(rect(2600 + i * 14, F - 30 + i * 5, 2720, F - 25 + i * 5));
+    P.push(rect(2600, F - 30, 2610, F));
+    P.push(rect(W - 30, F - 120, W, F));
     return P;
   }
   let polys;
@@ -65,24 +117,45 @@
   }
   // the top of the ground below x near the height yNear (y down), or null: the one question the feet ask the level
   // (Rock.actor.motion gait input.ground): up while solid (at most 16 u = 64 cm, a step; more is a wall), else down
-  // while empty (at most 24 u; more is a gap), then halved to 1/32 unit
-  function groundAt(x, yNear) {
+  // while empty (at most 24 u; more is a gap), then halved to 1/32 unit. (surfaceAt: as far as asked - the climb's
+  // slope, up to 60 u either way)
+  function surfaceAt(x, yNear, up, down) {
     const step = 0.5;
     let a, b;
     if (solidAt(x, yNear)) {
-      let y = yNear; for (let k = 0; solidAt(x, y - step); k++) { if (k * step >= 16) return null; y -= step; }
+      let y = yNear; for (let k = 0; solidAt(x, y - step); k++) { if (k * step >= up) return null; y -= step; }
       a = y - step; b = y;
     } else {
-      let y = yNear; for (let k = 0; !solidAt(x, y + step); k++) { if (k * step >= 24) return null; y += step; }
+      let y = yNear; for (let k = 0; !solidAt(x, y + step); k++) { if (k * step >= down) return null; y += step; }
       a = y; b = y + step;
     }
     for (let i = 0; i < 4; i++) { const m = (a + b) / 2; if (solidAt(x, m)) b = m; else a = m; }
     return (a + b) / 2;
   }
+  const groundAt = (x, yNear) => surfaceAt(x, yNear, 16, 24);
 
   // ------------------------------------------------------------ player physics (as in the rock-terrain demo)
   const PL = { w: 18, h: 44, run: 240, walk: 35, accG: 2600, accA: 1500, grav: 2200, jump: 720, jump2: 640,
-    maxFall: 1100, step: 14, coyote: 0.09, buffer: 0.12, cut: 0.42, rollH: 0.75 };   // (rollH: the animation's, m - see M.ROLL)
+    maxFall: 1100, step: 14, coyote: 0.09, buffer: 0.12, cut: 0.42,
+    // the wall: falling while pressing toward a wall beside the box slides at wallSlide (reached at wallFric); a jump there
+    // (or wallCoyote after leaving it) pushes off at wallJumpX / wallJumpY, the input ignored for wallLock
+    wallSlide: 90, wallFric: 5000, wallJumpX: 230, wallJumpY: 640, wallLock: 0.14, wallCoyote: 0.08,
+    // steep ground: climbMin..climbMax deg is climbed on all fours at `climb` along the slope, up only (pressing toward
+    // it; let go: she holds on); running into it the speed along the slope comes down to it at climbDecel - the
+    // momentum carries her up. Steeper is a wall (no step-up into it)
+    climb: 112, climbDecel: 700, climbMin: 40, climbMax: 70,
+    // SLIDING DOWN steep ground (the user, 2026-12-14: the inertia carries her down a big slope - on her heels, the
+    // arms out for balance, or a roll when fast): ground of slideMin deg or more under and ahead of the box, moving down
+    // it or not pressing up it. Her horizontal speed is kept (the user, 2026-12-14: the inertia keeps it going down a
+    // slope): along the slope it is that over cos(slope), and grows by grav sin(slope) x slideG (pressing down it: +
+    // accG x 0.3; pressing up it: - accG x 0.5) up to slideMax or the speed she came with, whichever is more; a faster
+    // one comes down to it at slideDecel.
+    // LEAVING THE GROUND where it falls away under her: going over onto a slope of slideMin deg or more steeper than the
+    // ground she is on, so fast that her flight would part from it by leaveH or more ((v (tan a - tan b))^2 / 2 g), she
+    // flies on with her speed (pressing nothing she keeps it) - the animation tucks into a roll and rolls on down the
+    // slope while it is still slideRoll fast along it (the user, 2026-12-14); slower she slides down it on her heels
+    slideMin: 35, slideG: 0.3, slideMax: 140, slideDecel: 500, slideRoll: 170, leaveH: 3,
+    rollH: 0.75 };   // (rollH: the animation's, m - see M.ROLL)
   const STEP = 1 / 120;
   const keys = { left: false, right: false, jump: false, walk: false };
   let player = null;
@@ -97,30 +170,130 @@
     x = clamp(x, PL.w / 2, W - PL.w / 2);
     let yy = clamp(y, PL.h + 1, H - 1);
     while (yy > PL.h + 1 && hit(x, yy)) yy--;
-    player = Object.assign(player || {}, { x, y: yy, vx: 0, vy: 0, onGround: false, jumps: 1, coyote: 0, buf: 0, face: player ? player.face : 1 });
+    player = Object.assign(player || {}, { x, y: yy, vx: 0, vy: 0, onGround: false, jumps: 1, coyote: 0, buf: 0, face: player ? player.face : 1,
+      wall: 0, wallSide: 0, wallCoy: 0, sliding: false, lock: 0, wallJumps: player ? player.wallJumps || 0 : 0, climb: null, steepWall: false, slide: null });
     settleP(player);
   }
   function spawn() { place(60, FLOOR - 1); }
+  // a wall beside the box on side s (+1 right): solid just past its edge over its upper half (not a step at its feet)
+  const wallAt = (p, s) => { const xw = p.x + s * (PL.w / 2 + 1); for (const f of [0.5, 0.7, 0.9]) if (!solidAt(xw, p.y - PL.h * f)) return false; return true; };
+  // STEEP GROUND: the slope between two points, deg, + rising from xa toward xb (the surface up to 40 u above or below
+  // the box's bottom); the climb, on the ground, pressing up the slope (or already climbing and letting go: holding
+  // on): { side (+1: up to the right), ang } - under the box (both its halves steep to start; to go on, any of four
+  // lengths within 20 u: over a top until her feet are up) or just ahead of it (two lengths of 5 u: a step's front is
+  // steep only over the first). No climbing down: pressing down the slope leaves it. steepWall: ahead steeper than
+  // climbMax
+  const rise = (xa, xb, y) => { const ga = surfaceAt(xa, y, 40, 40), gb = surfaceAt(xb, y, 40, 40); return ga == null || gb == null ? null : Math.atan2(ga - gb, Math.abs(xb - xa)) * 180 / Math.PI; };
+  function climbOf(p, dir) {
+    p.steepWall = false;
+    if (!p.onGround) return null;
+    const ok = a => a != null && a >= PL.climbMin && a <= PL.climbMax;
+    for (const s of [1, -1]) {
+      const go = p.climb && p.climb.side === s;
+      if (dir !== s && !(go && !dir)) continue;
+      const u0 = rise(p.x - 8 * s, p.x, p.y), u1 = rise(p.x, p.x + 8 * s, p.y);
+      if (ok(u0) && ok(u1)) return { side: s, ang: (u0 + u1) / 2 };
+      // (going on: while the slope is still under her - 20 u either way: over its top until her feet are up, at its foot
+      // until she has stepped back from it)
+      if (go) { const a = [u0, u1, rise(p.x - 20 * s, p.x - 10 * s, p.y), rise(p.x + 10 * s, p.x + 20 * s, p.y)].filter(ok); if (a.length) return { side: s, ang: a[0] }; }
+    }
+    if (!dir) return null;
+    const f = p.x + dir * PL.w / 2, a0 = rise(f + dir, f + 6 * dir, p.y), a1 = rise(f + 6 * dir, f + 11 * dir, p.y);
+    if (ok(a0) && ok(a1)) return { side: dir, ang: (a0 + a1) / 2 };
+    p.steepWall = a0 != null && a1 != null && a0 > PL.climbMax && a1 > PL.climbMax;
+    return null;
+  }
+  // the slope at her feet: the ground from 2 to 7 units ahead of the box's centre (8-28 cm), or under it, steep - the next
+  // step would land on it. (The physics climbs from the box's front corner on; the animation from here on, the user
+  // 2026-12-14: she runs up to the slope's foot and steps onto it, no crouching in front of it)
+  function climbAtFeet(p) {
+    const s = p.climb.side, a = rise(p.x + 2 * s, p.x + 7 * s, p.y), b = rise(p.x - 4 * s, p.x + 4 * s, p.y);
+    return (a != null && a >= PL.climbMin) || (b != null && b >= PL.climbMin);
+  }
+  // the slope's top at her hands: the ground 8 to 14 units ahead (32-56 cm, where the hands reach) no longer steep - the
+  // hands are over the top, she goes on up on her feet alone (M.climb's `top`; the user, 2026-12-14: she does not leave
+  // the slope on all fours)
+  function climbTop(p) {
+    const s = p.climb.side, a = rise(p.x + 8 * s, p.x + 14 * s, p.y);
+    return a == null || a < PL.climbMin;
+  }
+  // the slide: on the ground, the ground falling toward s by slideMin deg or more under the box and ahead of it (going on:
+  // 5 deg less under it, or ahead) and moving that way or not pressing against it -> { side: s, ang } or null
+  // the ground's fall toward s over n units from x0 (deg, + down), walked in 2 u steps - null where it is not a slope:
+  // no ground, or a step down steeper than 75 deg (a ledge's drop: a fall, not a slide)
+  function fallRun(x0, s, n, y) {
+    let yy = surfaceAt(x0, y, 40, 40); if (yy == null) return null;
+    const y0 = yy;
+    for (let k = 2; k <= n; k += 2) { const g = surfaceAt(x0 + k * s, yy, 20, 20); if (g == null || g - yy > 2 * 3.73) return null; yy = g; }
+    return Math.atan2(yy - y0, n) * 180 / Math.PI;
+  }
+  function slideOf(p, dir) {
+    if (!p.onGround) return null;
+    for (const s of [1, -1]) {
+      if (dir === -s) continue;
+      if (!(p.vx * s > 1) && !(p.slide && p.slide.side === s) && dir !== s) continue;
+      const ru = fallRun(p.x - 6 * s, s, 12, p.y), ra = fallRun(p.x + 2 * s, s, 10, p.y), go = p.slide && p.slide.side === s;
+      if (ru == null) continue;
+      const under = ru, ahead = ra == null ? -Infinity : ra;
+      if ((under >= PL.slideMin && ahead >= PL.slideMin) || (go && (under >= PL.slideMin - 5 || ahead >= PL.slideMin))) return { side: s, ang: Math.max(under, ahead > -Infinity ? ahead : under) };
+    }
+    return null;
+  }
   function step(dt) {
     const p = player, dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    if (dir) p.face = dir;
-    const target = dir * (keys.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
-    p.vx = p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
+    p.lock = Math.max(0, p.lock - dt);
+    const inp = p.lock > 0 ? 0 : dir;   // (a wall jump: away from the wall for a moment whatever is pressed)
+    if (inp) p.face = inp;
+    const wasClimb = p.climb, wasSlide = p.slide, y0 = p.y;
+    p.climb = climbOf(p, inp);
+    p.slide = p.climb ? null : slideOf(p, inp);
+    if (p.slide && p.lock <= 0) {
+      // (along the slope: the speed it came with - on the flat, all of it along)
+      const a = p.slide.ang * Math.PI / 180, cs = Math.cos(a), sd = p.slide.side;
+      if (!wasSlide) p.slideH = Math.max(0, p.vx * sd);
+      let along = Math.max(0, p.vx * sd) / cs;
+      const acc = PL.grav * Math.sin(a) * PL.slideG + (inp === sd ? 0.3 : inp === -sd ? -0.5 : 0) * PL.accG, cap = Math.max(PL.slideMax, (p.slideH || 0) / cs);
+      along = along > cap ? Math.max(cap, along - PL.slideDecel * dt) : Math.max(0, Math.min(cap, along + acc * dt));
+      p.slide.along = along;
+      p.vx = sd * along * cs;
+    } else if (p.climb && p.lock <= 0) {
+      // (along the slope: the speed it came with - on the flat, all of it along - down to `climb` at climbDecel, up to
+      // it at accG; let go, she stops)
+      const cs = Math.cos(p.climb.ang * Math.PI / 180), sd = p.climb.side;
+      let along = Math.max(0, p.vx * sd) / (wasClimb ? cs : 1);
+      const tgt = inp === sd ? PL.climb : 0;
+      along = along > tgt ? Math.max(tgt, along - (inp === sd ? PL.climbDecel : PL.accG) * dt) : Math.min(tgt, along + PL.accG * dt);
+      p.vx = sd * along * cs;
+    } else {
+      const target = inp * (keys.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
+      // (flying off a slope: nothing pressed or pressing on, the speed it had is kept - the inertia)
+      const keep = p.slopeAir && !p.onGround && inp * p.vx >= 0 && Math.abs(p.vx) >= Math.abs(target);
+      if (p.lock <= 0 && !keep) p.vx = p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
+    }
     p.coyote = p.onGround ? PL.coyote : Math.max(0, p.coyote - dt);
     p.buf = Math.max(0, p.buf - dt);
+    // the wall (the side pressed first)
+    p.wall = p.onGround ? 0 : wallAt(p, dir || p.face) ? (dir || p.face) : wallAt(p, -(dir || p.face)) ? -(dir || p.face) : 0;
+    if (p.wall) { p.wallSide = p.wall; p.wallCoy = PL.wallCoyote; } else p.wallCoy = Math.max(0, p.wallCoy - dt);
     if (p.buf > 0) {
       if (p.onGround || p.coyote > 0) { p.vy = -PL.jump; p.jumps = 1; p.buf = 0; p.coyote = 0; p.onGround = false; }
+      else if (p.wallCoy > 0) {
+        p.vx = -p.wallSide * PL.wallJumpX; p.vy = -PL.wallJumpY; p.face = -p.wallSide; p.lock = PL.wallLock;
+        p.jumps = 1; p.buf = 0; p.wallCoy = 0; p.wall = 0; p.wallJumps++;
+      }
       else if (p.jumps < 2) { p.vy = -PL.jump2; p.jumps = 2; p.buf = 0; }
     }
     if (!keys.jump && p.vy < -PL.jump * PL.cut) p.vy = -PL.jump * PL.cut;   // released early: a lower jump
     p.vy = Math.min(PL.maxFall, p.vy + PL.grav * dt);
+    p.sliding = !!p.wall && dir === p.wall && p.vy > 0;
+    if (p.sliding && p.vy > PL.wallSlide) p.vy = Math.max(PL.wallSlide, p.vy - (PL.wallFric + PL.grav) * dt);
     let dx = p.vx * dt;
     while (Math.abs(dx) > 1e-6) {
       const s = Math.sign(dx) * Math.min(1, Math.abs(dx));
       if (!hit(p.x + s, p.y)) p.x += s;
       else {
         let up = 0;
-        if (p.onGround) for (let k = 1; k <= PL.step; k++) if (!hit(p.x + s, p.y - k)) { up = k; break; }
+        if (p.onGround && !p.steepWall) for (let k = 1; k <= PL.step; k++) if (!hit(p.x + s, p.y - k)) { up = k; break; }
         if (up) { p.x += s; p.y -= up; } else { p.vx = 0; break; }
       }
       dx -= s;
@@ -135,24 +308,55 @@
       dy -= s;
     }
     if (was && !p.onGround && p.vy >= 0) {
-      for (let k = 1; k <= PL.step; k++) if (hit(p.x, p.y + k)) { p.y += k - 1; p.onGround = true; p.vy = 0; p.jumps = 0; break; }
+      // (the ground falling away ahead - a slope steeper than the ground behind - so fast that she parts from it: she
+      // flies on, falling as she went along the ground behind; else kept on the ground)
+      // (against the speed she has been going down with on the ground, p.vyG: the ground under the box's back corner is
+      // not where she was going)
+      const sx = Math.sign(p.vx), fa = sx && Math.abs(p.vx) > 1 ? fallRun(p.x + 2 * sx, sx, 10, p.y) : null;
+      const dv = fa != null && fa >= PL.slideMin ? Math.abs(p.vx) * Math.tan(fa * Math.PI / 180) - (p.vyG || 0) : 0;
+      if (dv > 0 && dv * dv / (2 * PL.grav) >= PL.leaveH) { p.vy = p.vyG || 0; p.slopeAir = true; p.slopeOff = true; }
+      else for (let k = 1; k <= PL.step; k++) if (hit(p.x, p.y + k)) { p.y += k - 1; p.onGround = true; p.vy = 0; p.jumps = 0; break; }
     }
+    if (p.onGround) p.slopeAir = false;
+    // (the speed she goes down with on the ground, smoothed over ~0.03 s - the steps come in whole units)
+    p.vyG = p.onGround && was ? (p.vyG || 0) + (Math.max(0, (p.y - y0) / dt) - (p.vyG || 0)) * (1 - Math.exp(-dt / 0.03)) : 0;
     p.x = clamp(p.x, PL.w / 2, W - PL.w / 2);
     if (p.y > H + 60) spawn();
   }
 
   // ------------------------------------------------------------ the animated player (as drawPlayer in the demo)
-  const ACT = { rig: null, state: {}, idle: {}, gait: {}, air: {}, roll: {}, style: {}, mode: 'idle', anchors: null, settle: null, yaw: 0, exertion: 0,
+  const ACT = { rig: null, state: {}, idle: {}, gait: {}, air: {}, roll: {}, wall: {}, climb: {}, slide: {}, style: {}, mode: 'idle', anchors: null, settle: null, yaw: 0, exertion: 0,
     cheat: { pelvis: 10, chest: 20, head: 25 }, styleLevel: 0.5, simT: 0 };
   const PROJ = { px: 0, py: 0.4 };
+  const LEGS = [].concat(...['R', 'L'].map(s => ['thigh_', 'shank_', 'foot_', 'toes_'].map(b => b + s)));
   const UPPER = ['spine1', 'spine2', 'spine3', 'neck', 'head'].concat(...['R', 'L'].map(s => ['clavicle_', 'upperarm_', 'forearm_', 'hand_'].map(b => b + s)));
   function animate(dt) {   // dt: simulated seconds since the last frame
     const p = player, x = p.rx, y = p.ry;
-    const R = Rock.actor.rig, M = Rock.actor.motion, rig = ACT.rig || (ACT.rig = R.build(R.DEFAULT)), target = p.face < 0 ? -180 : 0;
+    const R = Rock.actor.rig, M = Rock.actor.motion, rig = ACT.rig || (ACT.rig = R.build(R.DEFAULT));
+    // (climbing she faces up the slope, also going down it)
+    if (p.climb) ACT.climbSide = p.climb.side;
+    // (sliding she faces down the slope, also braking against it)
+    if (p.slide) ACT.slideSide = p.slide.side;
+    const target = (ACT.mode === 'climb' || (p.climb && p.onGround && climbAtFeet(p)) ? ACT.climbSide : ACT.mode === 'slide' ? ACT.slideSide : p.face) < 0 ? -180 : 0;
     ACT.simT += dt;
-    // (not in a roll: it goes on the way it started)
-    if (ACT.mode !== 'roll') { ACT.yaw += (target - ACT.yaw) * (1 - Math.exp(-dt / 0.05)); if (Math.abs(target - ACT.yaw) < 0.5) ACT.yaw = target; }
-    const sp = Math.abs(p.vx), rec = M.IDLE.recovery;
+    // (not in a roll: it goes on the way it started. Off the ground - in the air, on a wall - a critically damped spring:
+    // the turn speeds up and slows down, a reversal mid-turn does not flip the arms' speed in one frame; on the ground the
+    // quicker first-order follow)
+    if (ACT.mode !== 'roll') {
+      const y0 = ACT.yaw;
+      if (ACT.mode === 'air' || ACT.mode === 'wall') {
+        const w = 16, n = Math.ceil(dt / 0.01), h = dt / n; let v = ACT.yawV || 0;
+        // (and at most 15000 deg/s^2: a reversal mid-turn brakes and comes back instead of whipping the arms)
+        for (let i = 0; i < n; i++) { v += Math.max(-15000, Math.min(15000, w * w * (target - ACT.yaw) - 2 * w * v)) * h; ACT.yaw += v * h; }
+      }
+      else ACT.yaw += (target - y0) * (1 - Math.exp(-dt / 0.05));
+      if (Math.abs(target - ACT.yaw) < 0.5 && Math.abs(ACT.yawV || 0) < 30) ACT.yaw = target;
+      ACT.yawV = dt > 0 ? (ACT.yaw - y0) / dt : 0;
+    }
+    // (the speed she moves at: pressing into a wall the physics' speed goes up each step and to 0 at the wall - the gait
+    // and the idle took turns every frame; what she covered over the frame is no more than that)
+    const moved = ACT.px != null && dt > 0 ? Math.abs(p.x - ACT.px) / dt : Math.abs(p.vx); ACT.px = p.x;
+    const sp = Math.min(Math.abs(p.vx), moved * 1.1 + 2), rec = M.IDLE.recovery;
     ACT.exertion = sp > rec.runSpeed * PL.run ? Math.min(1, ACT.exertion + dt / rec.rise) : ACT.exertion * Math.exp(-dt / rec.tau);
     // the stop: the speed of the last ~0.15 s (the physics stops in ~0.1 s) sets the absorption (M.brakeAt), which
     // carries into a gait that starts again during it (a turn-around)
@@ -166,7 +370,7 @@
     const sumBrake = () => { const offs = [ACT.brake && ACT.brake.k, ACT.absorb && ACT.absorb.k].filter(Boolean);
       return offs.length ? offs.reduce((a, k) => ({ drop: a.drop + k.drop, back: a.back + k.back, lean: a.lean + k.lean }), { drop: 0, back: 0, lean: 0 }) : null; };
     let brake = sumBrake();
-    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake };
+    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake, stepDown: PL.step + 1, gripK: ACT.gripK || 0 };
     const tplFeet = () => { const rt = R.fk(rig, R.ground(rig, { j: stand, yaw: ACT.yaw }, x, y, opts), opts), out = {};
       for (const s of ['R', 'L']) { const a = rt.by['shank_' + s].e, gs = [rt.points['heel_' + s][0], rt.points['ball_' + s][0]].map(px => groundAt(px, y)).filter(g => g != null);
         out[s] = gs.length ? [a[0], a[1] + Math.min(...gs) - y, a[2]] : a; }
@@ -181,18 +385,51 @@
     // pelvis where the old one left it (relative to the box), the difference fading in ~0.12 s (ACT.carry: cm lower,
     // cm back) - they place the pelvis differently: up to 8 cm in a stop, 7 cm back in the air (the legs reach forward)
     const dirF = p.face < 0 ? -1 : 1;
-    const carryOf = p0 => { if (!ACT.lastPose || ACT.lastX == null) return null;
+    // (up: also a pelvis that was higher - a landing: the air pose's legs reach for the ground, the gait's touchdown is
+    // lower, 7-12 cm in one frame)
+    const carryOf = (p0, up) => { if (!ACT.lastPose || ACT.lastX == null) return null;
       const dx = (ACT.lastPose.root[0] - ACT.lastX) - (p0.root[0] - x), dy = (ACT.lastPose.root[1] - ACT.lastY) - (p0.root[1] - y);
-      const c = { dy: Math.max(0, dy / rig.S), back: -dx * dirF / rig.S, t: 0 }; return c.dy + Math.abs(c.back) > 0.5 ? c : null; };
+      const c = { dy: up ? dy / rig.S : Math.max(0, dy / rig.S), back: -dx * dirF / rig.S, t: 0 }; return Math.abs(c.dy) + Math.abs(c.back) > 0.5 ? c : null; };
     const withCarry = b => { const c = ACT.carry, k = c ? Math.exp(-c.t / 0.12) : 0;
       return c && k > 1e-3 ? { drop: (b ? b.drop : 0) + c.dy * k, back: (b ? b.back : 0) + c.back * k, lean: b ? b.lean : 0 } : b; };
     // ground <-> air: a jump at once, a fall off a ledge after 0.06 s (not every bump in the floor)
     ACT.offT = p.onGround ? 0 : (ACT.offT || 0) + dt;
-    if (ACT.mode !== 'air' && !p.onGround && (p.vy < -60 || ACT.offT > 0.06)) {
+    // the wall: the slide while the physics slides; off it by a wall jump (a take-off), letting go (a fall) or the ground
+    const wallJumped = p.wallJumps !== ACT.wallJumps;
+    ACT.wallJumps = p.wallJumps;
+    if (p.sliding && !p.onGround && ACT.mode !== 'wall') {
+      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.concat(LEGS), mode: 'wall', T: 0.1 };
+      ACT.mode = 'wall'; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false;
+      for (const k in ACT.wall) delete ACT.wall[k];
+    } else if (ACT.mode === 'wall' && !p.onGround && (wallJumped || !p.sliding)) {
+      M.airStart(rig, ACT.air, { kind: wallJumped ? 'wall' : 'fall', prevPose: ACT.lastPose, prevY: ACT.lastY, run: 0 });
+      ACT.mode = 'air'; ACT.jumps = p.jumps;
+    } else if (ACT.mode === 'wall' && p.onGround) {
+      // down the wall to the ground: the feet step off it onto their standing places
+      const tf = tplFeet(), ra = R.fk(rig, ACT.lastPose, opts), se = {};
+      ['R', 'L'].forEach((s, i) => { se[s] = { from: ra.by['shank_' + s].e.slice(), t: -i * 0.06, dur: 0.2 }; });
+      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: 'idle', T: 0.15 };
+      ACT.mode = 'idle'; ACT.anchors = tf; ACT.settle = se; ACT.handover = true;
+    }
+    if (ACT.mode === 'air' && wallJumped) M.airStart(rig, ACT.air, { kind: 'wall', prevPose: ACT.lastPose, prevY: ACT.lastY, run: 0 });
+    // OFF A SLOPE AT SPEED (the physics' p.slopeOff, the user 2026-12-14): she tucks into a roll at once - in the air it
+    // follows the box (M.roll on the ground lifted to the box) - and rolls on down the slope (ACT.rollChain)
+    if (p.slopeOff) {
+      p.slopeOff = false;
+      if (ACT.mode === 'gait' || ACT.mode === 'idle' || ACT.mode === 'slide') {
+        M.rollStart(rig, ACT.roll, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, tEnter: 0.18 });
+        ACT.mode = 'roll'; ACT.rollChain = true; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false;
+        ACT.anchors = null; ACT.settle = null; ACT.ubBlend = null;
+      }
+    }
+    const slopeRoll = ACT.mode === 'roll' && ACT.rollChain && !ACT.roll.done;
+    if (ACT.mode !== 'air' && ACT.mode !== 'wall' && !p.onGround && (p.vy < -60 || (ACT.offT > 0.06 && !slopeRoll))) {
       const F = ACT.gait.feet, dir = p.face < 0 ? -1 : 1;
       // (from a run the swing leg leads, the stance leg pushes off)
       const lead = ACT.mode !== 'gait' || !F ? null : F.R.stance && !F.L.stance ? 'L' : F.L.stance && !F.R.stance ? 'R' : (F.R.ankle[0] - F.L.ankle[0]) * dir > 0 ? 'R' : 'L';
-      M.airStart(rig, ACT.air, { kind: p.vy < -60 ? 'jump' : 'fall', prevPose: ACT.lastPose, prevY: ACT.lastY, lead, run: Math.min(1, sp / 125) });
+      M.airStart(rig, ACT.air, { kind: p.vy < -60 ? 'jump' : 'fall', prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, lead, run: Math.min(1, sp / 125) });
+      // (off a climb or a slide: the whole body)
+      if (ACT.mode === 'climb' || ACT.mode === 'slide') ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.concat(LEGS), mode: 'air', T: 0.18 };
       ACT.mode = 'air'; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false; ACT.jumps = p.jumps;
     } else if (ACT.mode === 'air' && p.onGround) {
       const L = M.landing(ACT.vyAir || 0, PL.grav, sp > 15 ? Math.min(1, sp / 125) : 0);
@@ -203,10 +440,20 @@
       } else {
         const feet = landedFeet();
         ACT.absorb = { t: 0, L, k: M.landAt(0, L) };
-        if (sp > 15) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, feet, { pose: ACT.lastPose })); ACT.mode = 'gait'; }
+        if (sp > 15) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, feet, { pose: ACT.lastPose }), true); ACT.mode = 'gait'; }
         else { ACT.mode = 'idle'; ACT.anchors = feet; ACT.settle = null; ACT.handover = true; }
+        // (the arms and the trunk from the air pose into the gait's swing or the stance: they jumped up to 15 cm)
+        ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: ACT.mode, T: 0.18 };
       }
+    } else if (ACT.mode === 'roll' && ACT.roll.done && ACT.rollChain && p.onGround && p.slide && (p.slide.along || 0) >= PL.slideRoll) {
+      // (rolling on down the slope: the next roll from this one's end)
+      M.rollStart(rig, ACT.roll, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, tEnter: 0.12 });
+    } else if (ACT.mode === 'roll' && ACT.roll.done && p.onGround && p.slide) {
+      // (slower on the slope: up out of the roll onto her heels)
+      M.slideStart(rig, ACT.slide, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, cheat: ACT.cheat });
+      ACT.mode = 'slide'; ACT.rollChain = false; ACT.ubBlend = null; ACT.anchors = null; ACT.settle = null; ACT.handover = false;
     } else if (ACT.mode === 'roll' && ACT.roll.done) {
+      ACT.rollChain = false;
       // out of the roll's crouch: its depth against the next generator's pelvis (the gait's, probed without offsets; the
       // standing one for the idle) rises like a landing's recovery (M.landAt, 0.35 s), with its trunk lean; what is left
       // goes as a hand-over; the upper body blends from the roll's in ACT.ubBlend's time
@@ -216,7 +463,7 @@
         lean: M.ROLL.keys[M.ROLL.keys.length - 1][2], knee: 0, rec: 0.35 };
       ACT.absorb = { t: 0, L: exitL, k: M.landAt(0, exitL) };
       gin.brake = brake = sumBrake();
-      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice() };
+      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: moving ? 'gait' : 'idle', T: 0.15 };
       if (moving) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, rf, { pose: ACT.lastPose, at: 0.5 })); ACT.mode = 'gait';
         // (and the leg the gait starts swinging: it is in the air, so it can blend without sliding)
         for (const s of ['R', 'L']) if (!ACT.gait.feet[s].stance) ACT.ubBlend.ids.push('thigh_' + s, 'shank_' + s, 'foot_' + s, 'toes_' + s); }
@@ -229,6 +476,41 @@
       else if (ACT.air.kind === 'fall' && p.vy < -60) M.airDouble(ACT.air, false);
       ACT.jumps = p.jumps;
     }
+    // THE CLIMB: on steep ground (the physics' p.climb) on all fours - from any generator on the ground (M.climb leans
+    // into it from the last pose) once the slope is at her feet - on her feet alone once her hands are over its top
+    // (climbTop) -; off it at its top or pressing down it
+    // into the gait (from the climb's feet) or the idle (the feet stepping to their standing places); a jump: the air's
+    // take-off below
+    if (p.climb && p.onGround && climbAtFeet(p) && ACT.mode !== 'climb' && ACT.mode !== 'roll' && ACT.mode !== 'air' && ACT.mode !== 'wall') {
+      // (the climb goes on from the last pose itself: the trunk, the pelvis and the limbs over its first steps)
+      M.climbStart(rig, ACT.climb, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, cheat: ACT.cheat });
+      ACT.ubBlend = null;
+      ACT.mode = 'climb'; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false; ACT.anchors = null; ACT.settle = null;
+    } else if (ACT.mode === 'climb' && p.onGround && !p.climb && ACT.climb.feet) {
+      const cf = ACT.climb.feet, moving = sp > 15;
+      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: moving ? 'gait' : 'idle', T: 0.2 };
+      // (moving: the gait from the standing feet, the legs too blended from the climb's - its feet are down the slope,
+      // out of the gait's reach)
+      if (moving) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, tplFeet(), { pose: ACT.lastPose }), true); ACT.mode = 'gait'; ACT.ubBlend.ids = UPPER.concat(LEGS); }
+      else { const tf = tplFeet(), se = {};
+        ['R', 'L'].forEach((s, i) => { se[s] = { from: cf[s].slice(), t: -i * 0.08, dur: 0.22 }; });
+        ACT.mode = 'idle'; ACT.anchors = tf; ACT.settle = se; ACT.handover = true; }
+    }
+    // THE SLIDE down steep ground (the physics' p.slide): from the gait or the idle (a landing on the slope: through them,
+    // the same frame) on her heels - only too slow to leave the ground at its top (fast: the roll above);
+    // off it where the slope ends into the gait (from the standing feet, the whole body blended) or the idle
+    if (p.slide && p.onGround && (ACT.mode === 'gait' || ACT.mode === 'idle')) {
+      M.slideStart(rig, ACT.slide, { prevPose: ACT.lastPose, prevX: ACT.lastX, prevY: ACT.lastY, cheat: ACT.cheat });
+      ACT.mode = 'slide'; ACT.ubBlend = null; ACT.anchors = null; ACT.settle = null; ACT.handover = false;
+      ACT.brake = null; ACT.absorb = null; ACT.carry = null;
+    } else if (ACT.mode === 'slide' && p.onGround && !p.slide && ACT.slide.feet) {
+      const sf = ACT.slide.feet, moving = sp > 15;
+      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: moving ? 'gait' : 'idle', T: 0.2 };
+      if (moving) { ACT.carry = carryOf(M.gaitStart(rig, ACT.gait, gin, tplFeet(), { pose: ACT.lastPose }), true); ACT.mode = 'gait'; ACT.ubBlend.ids = UPPER.concat(LEGS); }
+      else { const tf = tplFeet(), se = {};
+        ['R', 'L'].forEach((s, i) => { se[s] = { from: sf[s].slice(), t: -i * 0.08, dur: 0.22 }; });
+        ACT.mode = 'idle'; ACT.anchors = tf; ACT.settle = se; ACT.handover = true; }
+    }
     // idle <-> gait (0.6 m/s to start, below 0.3 m/s on the ground to stop); stopping: settling steps
     if (ACT.mode === 'idle' && p.onGround && sp > 15) {
       M.gaitStart(rig, ACT.gait, gin, ACT.lastFeet || tplFeet()); ACT.mode = 'gait'; ACT.anchors = null; ACT.settle = null;
@@ -239,10 +521,30 @@
       steps.sort((a, b) => (b.air - a.air) || (b.off - a.off));
       steps.forEach((k, i) => { an[k.s] = tf[k.s]; se[k.s] = { from: ACT.gait.feet[k.s].ankle.slice(), t: -i * 0.6 * dur, dur }; });
       ACT.mode = 'idle'; ACT.anchors = an; ACT.settle = se; ACT.handover = true;
+      // (the arm swing into the idle's hang)
+      ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: 'idle', T: 0.15 };
     }
     let pose;
-    if (ACT.mode === 'roll') {
-      pose = M.roll(rig, ACT.roll, { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt });
+    if (ACT.mode === 'wall') {
+      const side = p.wallSide || p.face, edge = x + side * PL.w / 2;
+      // (the wall's surface at a height: the first solid point out from inside the box)
+      const surf = yy => { for (let k = 0; k <= 40; k++) { const xx = x + side * (PL.w / 2 - 2 + k * 0.25); if (solidAt(xx, yy)) return xx - side * 0.125; } return null; };
+      pose = M.wall(rig, ACT.wall, { x, y, side, surf, edge, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, proj: PROJ });
+      ACT.vyAir = p.vy;
+    } else if (ACT.mode === 'climb') {
+      pose = M.climb(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => surfaceAt(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p),
+        cheat: ACT.cheat, base: stand, proj: PROJ });
+      ACT.lastFeet = ACT.climb.feet;
+    } else if (ACT.mode === 'slide') {
+      pose = M.slide(rig, ACT.slide, { x, y, side: ACT.slideSide || p.face, surface: (xx, yy) => surfaceAt(xx, yy, 40, 40), v: sp / 25, dt, yaw: ACT.yaw,
+        cheat: ACT.cheat, base: stand, proj: PROJ });
+      ACT.lastFeet = ACT.slide.feet;
+    } else if (ACT.mode === 'roll') {
+      // (in the air - off a slope -: the ground lifted to the box, so the roll goes with it)
+      // (in the air - off a slope -: the ground no lower than the box's bottom, so the roll goes with the box; its feet
+      // not set down until then)
+      const gr = p.onGround ? groundAt : (xx, yn) => { const g = surfaceAt(xx, yn, 16, 160); return g == null ? y : Math.min(g, y); };
+      pose = M.roll(rig, ACT.roll, { x, y, vx: p.vx, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: gr, air: !p.onGround });
       ACT.lastFeet = ACT.roll.feet;
     } else if (ACT.mode === 'air') {
       pose = M.air(rig, ACT.air, { x, y, vx: p.vx, vy: p.vy, g: PL.grav, maxFall: PL.maxFall, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, hw: PL.w / 2 - 1 });
@@ -250,8 +552,10 @@
     } else if (ACT.mode === 'gait') {
       if (ACT.carry) { ACT.carry.t += dt; if (ACT.carry.t > 0.8) ACT.carry = null; }
       const gc = Object.assign({}, gin, { brake: withCarry(brake) });
-      // (a moment in the air - a bump, the first 0.06 s off a ledge: the gait holds)
-      pose = M.gait(rig, ACT.gait, p.onGround ? gc : Object.assign(gc, { x: ACT.gait.x != null ? ACT.gait.x : x, air: true }));
+      // (a moment in the air - a bump, the first 0.06 s off a ledge: the gait goes on with the box - the feet with the
+      // body, the ground where it was; held at its last place, the body stayed up to 0.6 m behind the box and then
+      // jumped to it - the user, 2026-12-14)
+      pose = M.gait(rig, ACT.gait, p.onGround ? gc : Object.assign(gc, { air: true }));
       ACT.lastFeet = { R: ACT.gait.feet.R.ankle, L: ACT.gait.feet.L.ankle };
     } else {
       if (ACT.settle) for (const s in ACT.settle) ACT.settle[s].t += dt;
@@ -263,12 +567,39 @@
       pose = idleAt(withCarry(brake));
       ACT.lastFeet = ACT.anchors || null;
     }
-    // (after a roll: the upper body (and a swinging leg) from the roll's last pose into the generator's, in 0.15 s - the
-    // feet on the ground stay where the generator plants them)
-    if (ACT.ubBlend && ACT.mode !== 'roll') {
+    // (out of the air in the middle of a salto - a contact sooner than the air foresaw -: the turn left goes on to the
+    // upright over 0.08-0.3 s, on top of the next generator's pose, instead of in one frame - the user,
+    // 2026-12-14: animations never snap)
+    if (ACT.prevMode === 'air' && ACT.mode !== 'air' && ACT.lastPose && ACT.lastPose.spin) {
+      let sp = ACT.lastPose.spin % (2 * Math.PI); if (Math.abs(sp) > Math.PI) sp -= Math.sign(sp) * 2 * Math.PI;
+      // (a salto - forward, spin < 0 - past its first 60 deg goes on round forward: its momentum, not back)
+      if (sp < -Math.PI / 3) sp += 2 * Math.PI;
+      if (Math.abs(sp) > 0.01) ACT.spinC = { d: sp, t: 0, T: 0.08 + 0.12 * Math.abs(sp) / Math.PI };
+    }
+    ACT.prevMode = ACT.mode;
+    if (ACT.spinC) { const c = ACT.spinC; c.t += dt; const u = Math.min(1, c.t / c.T), e = 1 - u * u * (3 - 2 * u);
+      pose = Object.assign({}, pose, { spin: (pose.spin || 0) + c.d * e }); if (e <= 0) ACT.spinC = null; }
+    // (the bat turned in the fingers at a sprint - the gait's pose.gripK: another generator's pose turns it back the way
+    // it came over 0.25 s instead of in one frame)
+    // (and the wrist and the forearm with it, from where the aim left them: by the grip's share left - the turn undone
+    // along the same path, the barrel kept where the aim kept it, off the ground and the legs)
+    if (pose.gripK != null) { ACT.gripK = pose.gripK; ACT.gripAim = pose.gripK > 0.001 && pose.j ? { k: pose.gripK, hand_R: (pose.j.hand_R || [0, 0, 0]).slice(), forearm_R: (pose.j.forearm_R || [0, 0, 0]).slice() } : null; }
+    else if (ACT.gripK) {
+      ACT.gripK = M.gripStep(ACT.gripK, 0, dt);
+      if (ACT.gripK > 0) {
+        const j = Object.assign({}, pose.j), q = Object.assign({}, pose.q), A = ACT.gripAim, w = A ? Math.min(1, ACT.gripK / A.k) : 0;
+        for (const id of ['hand_R', 'forearm_R']) if (q[id]) { j[id] = R.quatToParams(rig.by[id], q[id]); delete q[id]; }
+        if (w > 0) for (const id of ['hand_R', 'forearm_R']) { const b = j[id] || [0, 0, 0]; j[id] = b.map((v, i) => v + (A[id][i] - v) * w); }
+        pose = Object.assign({}, pose, { j, q, grip: M.batGrip(rig, ACT.gripK) });
+        ACT.gripFree = ACT.gripFree || { f: 0, d: 0, w: 0 };
+      } else ACT.gripAim = null;
+    }
+    // (a hand-over blend (out of a roll, onto and off a wall): the upper body (and legs off the ground) from the last
+    // pose into the new generator's in B.T s - the feet on the ground stay where the generator plants them)
+    if (ACT.ubBlend) {
       const B = ACT.ubBlend; B.t += dt;
-      const w = Math.min(1, B.t / 0.15), k = w * w * (3 - 2 * w);
-      if (k >= 1 || ACT.mode === 'air') ACT.ubBlend = null;
+      const w = Math.min(1, B.t / B.T), k = w * w * (3 - 2 * w);
+      if (k >= 1 || ACT.mode !== B.mode) ACT.ubBlend = null;
       else {
         const par = (ps, id) => ps.q && ps.q[id] ? R.quatToParams(rig.by[id], ps.q[id]) : ps.j && ps.j[id] ? ps.j[id] : [0, 0, 0];
         const j = Object.assign({}, pose.j), q = Object.assign({}, pose.q);
@@ -277,11 +608,32 @@
       }
     }
     // the turn: head, neck and chest lead (Khobkhun 2023)
-    const diff = target - ACT.yaw;
-    if (Math.abs(diff) > 0.5 && ACT.mode !== 'roll') {
+    // (filtered: the target flips in one frame - a turn's start, a reversal - and the chest and the head with it)
+    const diff = ACT.lead = ACT.mode === 'roll' ? 0 : (ACT.lead || 0) + (target - ACT.yaw - (ACT.lead || 0)) * (1 - Math.exp(-dt / 0.04));
+    if (Math.abs(diff) > 0.5) {
       const j = Object.assign({}, pose.j), add = (id, k, lim) => { const a = (j[id] || [0, 0, 0]).slice(); a[2] += Math.max(-lim, Math.min(lim, k * diff)); j[id] = a; };
       add('head', 0.35, 40); add('neck', 0.3, 18); add('spine3', 0.15, 14); add('spine2', 0.1, 11);
       pose = Object.assign({}, pose, { j });
+    }
+    // (a generator that does not know the bat is turning: the barrel kept out of the walls and the ground in the picture
+    // by the wrist (propFree) - after the turn's lead, which moves the arm -, the change let go at the prop clearance's
+    // rate once clear; a generator that holds the bat itself again - the gait, the climb - takes over as the change
+    // goes in 0.2 s, not in one frame)
+    // (the clearance's answer - it steps between candidates - smoothed over ~0.03 s before it is shown)
+    if (ACT.gripFree) {
+      const g = ACT.gripFree, sm = g.s || (g.s = { f: g.f, d: g.d, w: g.w }), C = ['f', 'd', 'w'];
+      pose = Object.assign({}, pose, { j: Object.assign({}, pose.j), q: Object.assign({}, pose.q) });
+      for (const id of ['hand_R', 'forearm_R']) if (pose.q[id]) { pose.j[id] = R.quatToParams(rig.by[id], pose.q[id]); delete pose.q[id]; }
+      const h = (pose.j.hand_R || [0, 0, 0]).slice(), f = (pose.j.forearm_R || [0, 0, 0]).slice();
+      if (pose.gripK == null) {
+        const sv = (xx, yy) => solidAt(xx, yy) ? 1 : 0;
+        const penAt = (c, rad) => { const X = c[0] + PROJ.px * c[2], Y = c[1] - PROJ.py * c[2], r = (rad + 4) * rig.S;
+          const n = sv(X, Y) * 2 + sv(X - r, Y) + sv(X + r, Y) + sv(X, Y - r) + sv(X, Y + r); return n ? n : -1; };
+        M.propFree(rig, pose, 'bat', g, dt, penAt, { cheat: ACT.cheat });
+      } else { const lim = 450 * dt; for (const c of C) g[c] -= Math.max(-lim, Math.min(lim, g[c])); }
+      const e = 1 - Math.exp(-dt / 0.03); for (const c of C) sm[c] += (g[c] - sm[c]) * e;
+      pose.j.hand_R = [h[0] + sm.f, h[1] + sm.d, h[2]]; pose.j.forearm_R = [f[0], f[1], f[2] + sm.w];
+      if (!(ACT.gripK > 0) && C.every(c => !g[c] && Math.abs(sm[c]) < 0.05)) ACT.gripFree = null;
     }
     const styled = Rock.actor.style.apply(rig, pose, ACT.style, dt, { base: stand, level: ACT.styleLevel });
     ACT.lastPose = pose; ACT.lastX = x; ACT.lastY = y;
@@ -354,6 +706,7 @@
   // ------------------------------------------------------------ buttons
   $('#undo').onclick = () => { if (history.length) { polys = JSON.parse(history.pop()); rasterise(); save(); } };
   $('#reset').onclick = () => change(defaultCourse());
+  if ($('#level')) $('#level').onclick = () => { change(testLevel()); spawn(); cam.follow = true; };
   $('#clear').onclick = () => change([[[0, FLOOR], [W, FLOOR], [W, H], [0, H]]]);
   $('#export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(polys)], { type: 'application/json' })); a.download = 'course.json'; a.click(); };
   $('#import').onclick = () => $('#file').click();
@@ -364,7 +717,7 @@
   let paused = false;
   $('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused ? 'Play' : 'Pause'; };
   // the movement parameters as sliders, in metres and seconds (1 u = 4 cm: 25 u per m); kept in this browser
-  const PHYS_STORE = 'playerAnim.physics.v1', PL0 = Object.assign({}, PL), M_ = 25;
+  const PHYS_STORE = 'playerAnim.physics.v2', PL0 = Object.assign({}, PL), M_ = 25;
   const PHYS = [
     ['run', 'Run speed', 1, 12, 0.1, M_, 'm/s'], ['walk', 'Walk (Shift)', 0.3, 3, 0.05, M_, 'm/s'],
     ['accG', 'Accel. ground', 5, 150, 1, M_, 'm/s²'], ['accA', 'Accel. air', 5, 150, 1, M_, 'm/s²'],
@@ -372,8 +725,15 @@
     ['cut', 'Release keeps', 0.1, 1, 0.01, 1, '× v'], ['jump2', 'Double jump', 0, 45, 0.1, M_, 'm/s'],
     ['maxFall', 'Max fall speed', 5, 80, 0.5, M_, 'm/s'], ['step', 'Step-up', 0, 30, 1, 0.25, 'cm'],
     ['coyote', 'Coyote time', 0, 0.3, 0.01, 1, 's'], ['buffer', 'Jump buffer', 0, 0.3, 0.01, 1, 's'],
-    ['rollH', 'Roll from drop', 0.2, 2, 0.05, 1, 'm']];
-  try { const sv = JSON.parse(localStorage.getItem(PHYS_STORE)); if (sv) for (const [k] of PHYS) if (typeof sv[k] === 'number') PL[k] = sv[k]; } catch (e) { /* none */ }
+    ['wallSlide', 'Wall slide', 0.5, 15, 0.1, M_, 'm/s'], ['wallJumpX', 'Wall jump out', 2, 20, 0.1, M_, 'm/s'],
+    ['wallJumpY', 'Wall jump up', 2, 45, 0.1, M_, 'm/s'], ['wallLock', 'Wall jump lock', 0, 0.4, 0.01, 1, 's'],
+    ['rollH', 'Roll from drop', 0.2, 2, 0.05, 1, 'm'], ['climb', 'Climb speed', 0.5, 9, 0.1, M_, 'm/s'], ['climbDecel', 'Climb slow-down', 5, 100, 1, M_, 'm/s²'],
+    ['climbMin', 'Climb from', 20, 60, 1, 1, '°'], ['climbMax', 'Climb up to', 50, 85, 1, 1, '°'],
+    ['slideMin', 'Slide from', 20, 70, 1, 1, '°'], ['slideMax', 'Slide speed', 1, 12, 0.1, M_, 'm/s'], ['slideRoll', 'Roll on down from', 1, 15, 0.1, M_, 'm/s'], ['leaveH', 'Leave slope from', 0, 40, 1, 0.25, 'cm']];
+  // (v2: the climbing speed changed meaning - saved v1 values are kept except the climb's)
+  try { let sv = JSON.parse(localStorage.getItem(PHYS_STORE));
+    if (!sv) { sv = JSON.parse(localStorage.getItem('playerAnim.physics.v1')); if (sv) delete sv.climb; }
+    if (sv) for (const [k] of PHYS) if (typeof sv[k] === 'number') PL[k] = sv[k]; } catch (e) { /* none */ }
   const fmt = (v, st) => v.toFixed(st >= 1 ? 0 : st >= 0.1 ? 1 : 2);
   function physInfo() {
     const g = PL.grav / M_, v = PL.jump / M_, vc = v * Math.min(1, PL.cut), v2 = PL.jump2 / M_;
@@ -476,6 +836,6 @@
   }
 
   spawn(); setTool('rect');
-  window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, solidAt, cam };
+  window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, surfaceAt, solidAt, cam, testLevel, change };
   requestAnimationFrame(frame);
 })();

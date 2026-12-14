@@ -101,10 +101,10 @@
     points: { heel: ['foot', [-6, -6.7, 0]], ball: ['toes', [0, -2, 0]], tip: ['toes', [7.9, -2, 0]],
       headCentre: ['head', [1.5, 6.5, 0]] },
     // props (hand frame, cm): the handle axis runs across the palm near the metacarpal heads, 2.5 cm palmar, tilted 25 deg
-    // towards the forearm [D, notes/anthropometry.md section 8]. Bat: 84 cm, 0.9 kg, gripped 4 cm from the knob, balance
-    // point 56 cm (Russell 2010 scaled [D]). Bottle: 30 cm, 1 kg, held by the neck 23 cm from the base, rag 8 cm [D].
+    // towards the forearm [D, notes/anthropometry.md section 8]. Bat: 84 cm, 0.9 kg, gripped on the handle 12 cm from the knob
+    // (the user, 2026-12-14: as a batter does, the knob showing below the fist - not at the very end), balance point 56 cm (Russell 2010 scaled [D]). Bottle: 30 cm, 1 kg, held by the neck 23 cm from the base, rag 8 cm [D].
     props: {
-      bat: { hand: 'hand_R', grip: [1, -7, -2.5], dir: [0.906, 0.423, 0], length: 84, gripAt: 4, mass: 0.9, com: 56,
+      bat: { hand: 'hand_R', grip: [1, -7, -2.5], dir: [0.906, 0.423, 0], length: 84, gripAt: 12, mass: 0.9, com: 56,
         radii: [[0, 1.7], [3, 1.4], [30, 1.4], [56, 3.1], [84, 3.3]], split: 35 },
       bottle: { hand: 'hand_L', grip: [1, -7, 2.5], dir: [0.906, 0.423, 0], length: 30, gripAt: 23, mass: 1.0, com: 12,
         radii: [[0, 3.8], [17, 4.0], [21, 1.9], [30, 1.6]], rag: 8 }
@@ -248,7 +248,7 @@
     }
     // the body turned toward the viewer (cheat; research_report.md "Cheating the body toward the camera"): a yaw about the
     // vertical, scaled by cos(yaw) so it fades out as she faces the viewer during a turn; hips least, chest and head more
-    const ch = opts.cheat, cy = Math.cos(yaw);
+    const ch = opts.cheat, cy = Math.cos(yaw * D2R);
     if (ch && cy) {
       const pre = (id, deg) => { const b = rig.by[id]; if (b && deg) ql[b.index] = Q.mul(Q.rotY(-deg * cy * D2R), ql[b.index]); };
       pre('pelvis', ch.pelvis || 0);
@@ -279,7 +279,8 @@
     for (const k in rig.desc.props) {
       const pr = rig.desc.props[k], h = by[pr.hand];
       if (!h) continue;
-      const g = at(pr.hand, pr.grip), d = V.norm(Q.rotate(h.R, pr.dir)), s0 = V.madd(g, d, -pr.gripAt * S);
+      // (pose.grip[k]: the handle's axis in the hand frame for this pose - a bat turned in the fingers)
+      const g = at(pr.hand, pr.grip), d = V.norm(Q.rotate(h.R, pose.grip && pose.grip[k] || pr.dir)), s0 = V.madd(g, d, -pr.gripAt * S);
       props[k] = { start: s0, dir: d, length: pr.length, end: V.madd(s0, d, pr.length * S), grip: g, def: pr };
     }
     // whole-body centre of mass (body segments + props)

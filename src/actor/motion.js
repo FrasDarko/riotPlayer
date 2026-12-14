@@ -268,6 +268,22 @@
     // at the shoulder, the bat more (our computation, notes/running_fullbody.md 8b-5) -> the bottle arm 0.75, the bat
     // arm 0.6 x the free swing [D]
     batArm: 0.6, bottleArm: 0.75,
+    // the bat arm at speed (the user, 2026-12-14: at a sprint the bat swung round her head; then: the arm calmer, so the
+    // bat does not swing much, and a little lower; then: the most stretched position of that - back, the elbow open - as
+    // the middle, a bigger swing about it): from v[0] to v[1] m/s the bat arm swings x swing (the elbow's swing x
+    // elSwing) about armMean (shoulder flexion) with the elbow at `elbow` - at 9.5 m/s +-20 deg about -17 -, a little out
+    // (abd); the forearm's twist and the wrist's flexion (twist, flex) [D]; followed in tau s. aim (null: off - the user,
+    // 2026-12-14: left for later): the barrel hung down and forward from the fist (batAim: aim - the shares of back and
+    // out; rate deg/s), the bat turned in the fingers for it (regrip deg about the palm's normal: 180, the reverse grip,
+    // still across the palm); pose.gripK says how far
+    batLow: { v: [4.5, 7.5], tau: 0.25, armMean: -17, swing: 0.55, abd: 8, elbow: 68, elSwing: 0.5, twist: 0, flex: 20, aim: null, rate: 1500, regrip: -180 },
+    // DRIVE (the user, 2026-12-14: a faster run must not play the same motion faster - bigger, more aggressive motion):
+    // from v[0] to v[1] m/s (smoothly; k 0..1) on top of the measured values: the trunk leans further forward (lean,
+    // deg) and pitches more with each stance (trunkWave), the pelvis and the shoulders turn more (pelvis, thorax: deg of
+    // amplitude), the arms swing harder (arm x the amplitude, centred armMean deg further back - the fist
+    // stays below the face -, elbow x the elbow's swing, the bottle arm's share up to bottleArm), the knee drives higher (knee: deg more thigh flexion at the drive key, half at the next), the head goes
+    // down and forward with the trunk (neck: deg the neck gives up of keeping it level) [D]
+    drive: { v: [2.5, 8], lean: 12, trunkWave: 1.75, pelvis: 4, thorax: 8, arm: 0.15, armMean: -5, elbow: 0.2, bottleArm: 0.85, knee: 12, neck: 5 },
     // acceleration lean: the foot-to-centre-of-mass line leans atan(a / g) (Kugler & Janshen 2010: push direction vs
     // lean r = 0.93 [M]; a standing start's first stance 25.5 deg vs atan 27, Otsuka 2016 [M]); the trunk leans ~1.8 x
     // that, the hips being flexed (45-73 vs 25-29 deg in the first steps, Nagahara 2014, Otsuka [M] -> [D]). A standing
@@ -405,16 +421,20 @@
     // (the keys lead to the measured contact pose; the contact pose was scaled with the stance above, so the keys move
     // with it, more toward the contact - no lurch onto a contact angle the keys did not lead to [D])
     const icRaw = WA ? WA.ic : lerpVec(W.ic, v), dI = [ic[0] - icRaw[0], ic[1] - icRaw[1]];
+    // (the drive, GAIT.drive: running only)
+    const D = G.drive, dk = run ? smooth((v - D.v[0]) / (D.v[1] - D.v[0])) : 0;
     const keys = (WA ? [WA.late] : lerpKeys(W.swingKeys, v)).filter(k => k[0] > sp[2] + 0.02 && k[0] < 0.99)
-      .map(([u, a, b]) => { const w = Math.pow((u - sp[2]) / (1 - sp[2]), 2); return [u, a + dI[0] * w, b + dI[1] * w]; });
+      .map(([u, a, b], i) => { const w = Math.pow((u - sp[2]) / (1 - sp[2]), 2), kn = D.knee * dk * (i === 0 ? 1 : i === 1 ? 0.5 : 0);
+        return [u, a + dI[0] * w + kn, b + dI[1] * w]; });
     return { run, fs: gp.fs, L: gp.L, Lu, duty, dutyMeas: gp.duty, sf: gp.sf, kAng, ic, toA, msA, sp, keys, alpha, toeOff, toeMax,
       strikeRel, ahead, heelRocker: W.heelRocker, heelOff: W.heelOff, swingPlantar: W.swingPlantar, dfMax: W.dfMax,
-      stepWidth: W.stepWidth, toeOut: W.toeOut, yawA: val(W.pelvisYaw), obl: val(W.obliquity), tilt: val(W.tilt),
-      tiltWave: run ? 2.75 : 1, armA: val(W.armAmp), el: val(W.elbow), lean: run ? val(W.lean) : 0, trunkWave: W.trunkWave || 0,
-      yawPhase: W.yawPhase || 0, oblPhase: W.oblPhase || 0, armMean: W.armMean || 0, elAmp: val(W.elbowAmp || 0),
+      stepWidth: W.stepWidth, toeOut: W.toeOut, yawA: val(W.pelvisYaw) + D.pelvis * dk, obl: val(W.obliquity), tilt: val(W.tilt),
+      tiltWave: run ? 2.75 : 1, armA: val(W.armAmp) * (1 + D.arm * dk), el: val(W.elbow), lean: run ? val(W.lean) + D.lean * dk : 0,
+      trunkWave: (W.trunkWave || 0) + D.trunkWave * dk, drive: dk,
+      yawPhase: W.yawPhase || 0, oblPhase: W.oblPhase || 0, armMean: (W.armMean || 0) + D.armMean * dk, elAmp: val(W.elbowAmp || 0) * (1 + D.elbow * dk),
       // the thorax's rotation in space: walking against the pelvis (thoraxSpace x its rotation, opposite), running its
       // own wave; the head's share of it
-      thA: run ? W.thoraxYaw : W.thoraxSpace * val(W.pelvisYaw), thPhase: run ? W.thoraxPhase : (W.yawPhase || 0) + 0.5, headShare: W.headShare || 0 };
+      thA: run ? W.thoraxYaw + D.thorax * dk : W.thoraxSpace * val(W.pelvisYaw), thPhase: run ? W.thoraxPhase : (W.yawPhase || 0) + 0.5, headShare: W.headShare || 0 };
   }
   // the mix of two setups (numbers and number arrays; others from the nearer one)
   function mixSetup(A, B, k) {
@@ -477,7 +497,16 @@
     const cache = new Map(), probe = x => { if (inp.air || !inp.ground) return st.gY;
       const key = Math.round(x * 4 / S); if (cache.has(key)) return cache.get(key);   // (one query per 1/4 cm per frame)
       let g = inp.ground(key * S / 4, st.gY); g = g == null || !isFinite(g) ? null : g; cache.set(key, g); return g; };
-    const F = G.foothold, foothold = hx => footholdAt(S, dir, probe, hx, false, st.gY);
+    // (a footprint past a LEDGE - a drop of more than inp.stepDown between the box and it, walking the ground in 2 u
+    // steps: the physics falls there, it does not step down - stays on the level she runs on, instead of the pelvis
+    // sinking toward the floor below as she nears the edge (the user, 2026-12-14). A slope down is no ledge.)
+    const dropMax = inp.stepDown != null ? inp.stepDown : Infinity, ledgeMemo = new Map();
+    const ledgeBefore = hx => { if (!(dropMax < Infinity) || inp.air || !inp.ground) return false;
+      const key = Math.round(hx); if (ledgeMemo.has(key)) return ledgeMemo.get(key);
+      let yy = st.gY, res = false; const n = Math.ceil(Math.abs(hx - inp.x) / 2);
+      for (let k = 1; k <= n && !res; k++) { const g = inp.ground(inp.x + (hx - inp.x) * k / n, yy); if (g == null || g - yy > dropMax) res = true; else yy = g; }
+      ledgeMemo.set(key, res); return res; };
+    const F = G.foothold, foothold = hx => ledgeBefore(hx + dir * 26 * S) ? { x: hx, y: st.gY, slope: 0 } : footholdAt(S, dir, probe, hx, false, st.gY);
     const footprint = (s, hx) => { const fh = foothold(hx); return { fp: V.add([fh.x, fh.y, 0], V.scale(right, (s === 'R' ? 1 : -1) * P.stepWidth * S)), slope: fh.slope }; };
     const feet = st.feet || (st.feet = { R: {}, L: {} });
     const j = JSON.parse(JSON.stringify(base)), add = (id, i, a) => { const x = j[id] = (j[id] || [0, 0, 0]).slice(); x[i] += a; };
@@ -582,18 +611,24 @@
     // relative to the pelvis mostly mid-thoracic; the neck takes it back but for the head's share
     const thYaw = P.thA * Math.cos(2 * Math.PI * (pR - P.thPhase)), tw = thYaw - pyaw;
     add('spine1', 2, 0.15 * tw); add('spine2', 2, 0.5 * tw); add('spine3', 2, 0.35 * tw);
-    add('neck', 0, -0.6 * lean); add('neck', 2, -(1 - P.headShare) * thYaw);
+    add('neck', 0, -0.6 * lean + G.drive.neck * P.drive); add('neck', 2, -(1 - P.headShare) * thYaw);
     // arms: 1:1 with the stride above 0.8 m/s (Wagenaar & van Emmerik 2000 [M]); the right arm forward with the left leg
     // (the elbow flexes more as the arm swings forward - walking: mean 12, range 28, Kahn 2019 [M]; running: ~92 - GAIT.run)
-    const swingArm = (s, k) => { const c = Math.cos(2 * Math.PI * (pR + (s === 'R' ? 0.5 : 0)));
-      add('upperarm_' + s, 0, P.armMean + k * P.armA * c); const fa = j['forearm_' + s] || [0, 0, 0]; j['forearm_' + s] = [P.el + k * P.elAmp * c, fa[1], fa[2]]; };
-    swingArm('R', G.batArm); swingArm('L', G.bottleArm);
+    // (the bat carried low at speed, GAIT.batLow: k from its speeds, followed in tau s - a start passes them in ~0.05 s)
+    const BL = G.batLow, lowT = runK * smooth((v - BL.v[0]) / (BL.v[1] - BL.v[0]));
+    st.batLow = st.batLow == null ? lowT : st.batLow + (lowT - st.batLow) * (1 - Math.exp(-dt / BL.tau));
+    const lowK = st.batLow, mixL = (a, b) => a + (b - a) * lowK;
+    const swingArm = (s, k, mean, el, elK) => { const c = Math.cos(2 * Math.PI * (pR + (s === 'R' ? 0.5 : 0)));
+      add('upperarm_' + s, 0, mean + k * P.armA * c); const fa = j['forearm_' + s] || [0, 0, 0]; j['forearm_' + s] = [el + elK * k * P.elAmp * c, fa[1], fa[2]]; };
+    const kR = G.batArm * mixL(1, BL.swing);
+    swingArm('R', kR, mixL(P.armMean, BL.armMean), mixL(P.el, BL.elbow), mixL(1, BL.elSwing)); swingArm('L', G.bottleArm + (G.drive.bottleArm - G.bottleArm) * P.drive, P.armMean, P.el, 1);
+    add('upperarm_R', 1, BL.abd * lowK); add('forearm_R', 2, BL.twist * lowK);
     // carrying the bat while running: the wrist flexes and deviates to the ulnar side so the barrel leans back instead of
     // standing straight up from the bent arm, and takes back most (0.7) of the forearm's swing so the heavy bat keeps
     // its lean instead of swinging over the head (no data; a carry pose [D])
     const cR = Math.cos(2 * Math.PI * (pR + 0.5));
     // (the bat's lean in the side view is the wrist's deviation - neutral grip - whose range is -30 ulnar .. +20 radial)
-    add('hand_R', 0, 20 * runK); add('hand_R', 1, Math.max(-30, Math.min(18, -25 + 0.7 * G.batArm * (P.armA + P.elAmp) * cR)) * runK);
+    add('hand_R', 0, mixL(20, BL.flex) * runK); add('hand_R', 1, Math.max(-30, Math.min(18, -25 + 0.7 * kR * (P.armA + P.elAmp * mixL(1, BL.elSwing)) * cR)) * runK);
     // PELVIS HEIGHT. Walking: from the measured stance-leg angles (contact -> mid-stance -> toe-off) above the rolling
     // foot, the lower of two stance legs. Running: a spring-mass runner - the measured contact pose, a dip to the
     // measured mid-stance pose, a rise to the height the toe-off pose reaches, then a ballistic flight (real g) to the
@@ -742,7 +777,9 @@
       for (let it = 0; it < 8; it++) {
         const gp = reachGap(s);
         if (gp <= 0) break;
-        Object.assign(f, footprint(s, f.fp[0] - dir * (gp * 1.15 + 0.02 * S)));
+        // (at most 12 cm a step: over a crest - running down the far side of a hill - a long step back would land on
+        // the lower ground beyond it, and the next longer still)
+        Object.assign(f, footprint(s, f.fp[0] - dir * Math.min(gp * 1.15 + 0.02 * S, 12 * S)));
         const res = stanceFoot(f, info[s].u, f.extra); targets[s] = res.ankle; pitch[s] = res.pitch; f.ankle = res.ankle; f.toe = res.toe || 0; f.pivot = res.pivot;
       }
     }
@@ -782,6 +819,13 @@
       q['toes_' + s] = feet[s].stance && feet[s].toe > 0 ? Q.rotZ(feet[s].toe * d2r) : Q.id();
     }
     st.params = { v, run, runK, fs: P.fs, L: P.L, duty, sf: P.sf, lean, kAng: P.kAng };
+    // (the grip: from where it is - inp.gripK, kept by the caller across generators - toward lowK, gripStep's rate)
+    // (aim off: back toward none, the hand as it is)
+    const gTo = G.batLow.aim ? lowK : 0;
+    let gk = gTo;
+    if (inp.gripK != null) gk = gripStep(inp.gripK, gTo, dt);
+    if (gk > 0.001 && G.batLow.aim) batAim(rig, pose, fo, st, dt, gk, dir, inp.proj, xx => { const g = inp.ground ? inp.ground(xx, inp.y) : inp.y; return g == null || !isFinite(g) ? inp.y : g; });
+    else { st.batAim = st.batAimS = null; pose.gripK = gk > 0.001 ? gk : 0; if (gk > 0.001) pose.grip = batGrip(rig, gk); }
     batClear(rig, pose, fo);
     return pose;
   }
@@ -803,6 +847,8 @@
       ext: [-8, 4, -35],          // take-off: hip and knee extended, ankle plantarflexed (back tuck at TO: hip 179-186 incl, JAK 4a) [D]
       extLead: [70, 100, -10],    // running take-off, the swing leg: knee 77 incl = 103 flexion at TO (high jump, women, JAK 1b)
       extTrail: [-15, 10, -35],   // running take-off, the push-off leg extended behind [D]
+      extWall: [-22, 12, -35],    // a wall jump: both legs extended back to the wall they pushed off (a take-off rotated so
+                                  // the wall normal is "up", aerial_landing.md 5 [D])
       tuck: [62, 100, -20],       // flight: the knees drawn up (no data on the apex pose, JAK gaps) [D]
       tuckLead: [70, 85, -15], tuckTrail: [30, 100, -25],
       land: [18, 22, -14],        // initial contact: hip 26-52 (less here: the trunk leans), knee 22-28, ankle PF 16-19 (MAN22, JAK 3a)
@@ -817,14 +863,24 @@
       tuck: { R: [30, 18, 0, 60], L: [35, 18, 0, 50] },
       land: { R: [30, 22, 0, 45], L: [40, 22, 0, 40] },     // forward against the forward trunk (no source has landing arms, JAK 3) [D]
       fall: { R: [25, 50, 0, 30], L: [25, 50, 0, 30] },     // out for balance [D]
-      flip: { R: [65, 20, 0, 100], L: [65, 20, 0, 100] }    // hugging the knees [D]
+      flip: { R: [65, 20, 0, 100], L: [65, 20, 0, 100] },   // hugging the knees [D]
+      // FALLING (the user, 2026-12-14: falling she holds the arms up in the air to steady herself): raised out to the
+      // sides and up, the elbows a little bent - the bat arm forward and out, the bat standing up in front of her clear
+      // of the face (out to the side it pointed at the viewer or crossed the head in the picture) [D]; going down below where she left the
+      // ground (fallArms: m, from - full) - a jump on the flat is not a fall -, until fallArmsLand s before the contact,
+      // when they come forward for the landing [D]
+      up: { R: [85, 45, -15, 20], L: [40, 115, 0, 30] }
     },
-    lean: { ext: -5, tuck: 10, land: 15, fall: 5 },         // trunk (+ forward); at contact 6-22 deg (MAN22)
+    fallArms: [0.3, 1.2], fallArmsLand: 0.14,
+    lean: { ext: -5, tuck: 10, land: 15, fall: 5, wall: 12 }, // trunk (+ forward); at contact 6-22 deg (MAN22); off a wall: away from it
     curl: { spine1: 40, spine2: 18, spine3: 6, neck: 20 },  // the salto's round back (POSES.tuck)
     tEnter: 0.1,              // s: from the pose on the ground into the air schedule (shows the take-off extension) [D]
+    tEnterRun: 0.22,          // s: the same off a ledge at a run - the stride goes on into the air instead of snapping to
+                              // the fall's legs (the user, 2026-12-14) [D]
     tExt: [0.06, 0.24],       // s after take-off: the extension held until, drawn into the tuck by [D]
     tLand: [0.24, 0.06],      // s before the predicted contact: the legs reach for the ground from, complete at (AL 6: 100-200 ms) [D]
-    flip: { min: 0.38, max: 0.55, margin: 0.1 }   // s: a salto's duration (back tuck flight 0.49-0.63 s, ~2 rev/s; JAK 4a, 8)
+    flip: { min: 0.38, max: 0.55, margin: 0.1, end: 0.04, fast: 0.22 }   // s: a salto's duration (back tuck flight 0.49-0.63 s,
+                              // ~2 rev/s; JAK 4a, 8); hurried: round end s before the contact, a turn in no less than fast s [D]
   };
   const LIMB = ['thigh_R', 'thigh_L', 'shank_R', 'shank_L', 'foot_R', 'foot_L', 'upperarm_R', 'upperarm_L', 'forearm_R', 'forearm_L'];
   const TRUNK = ['spine1', 'spine2', 'spine3', 'neck', 'head'];   // (blended in with the limbs on entering the air: out of a roll's curl)
@@ -853,6 +909,7 @@
     st.from = {};
     if (pp) for (const id of LIMB.concat(TRUNK)) st.from[id] = pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : pp.j && pp.j[id] ? pp.j[id].slice() : null;
     st.prevRootRel = pp && pp.root && inp.prevY != null ? pp.root[1] - inp.prevY : null;   // (the pelvis over the box)
+    st.prevRootRelX = pp && pp.root && inp.prevX != null ? pp.root[0] - inp.prevX : null;  // (and along it)
     // (a jump out of a roll: the turn it had goes on to the nearer upright, 0 or a full turn, and its tilt back to 0, in
     // 0.18 s)
     const sp = pp && pp.spin ? pp.spin % (2 * Math.PI) : 0;
@@ -869,21 +926,36 @@
     const t = st.t, land = predictLanding(inp), tl = land ? land.t : Infinity;
     st.landing = land;
     // a salto needs the time to finish before the contact (else only the tuck)
-    if (st.wantFlip) { const F = A.flip, T = land ? land.t - F.margin : F.max; st.flip = T >= F.min ? { t: 0, T: Math.min(F.max, T) } : null; st.wantFlip = false; }
+    if (st.wantFlip) { const F = A.flip, T = land ? land.t - F.margin : F.max; st.flip = T >= F.min ? { t: 0, u: 0, T: Math.min(F.max, T) } : null; st.wantFlip = false; }
     const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
-    const wTuck = smooth((t - A.tExt[0]) / (A.tExt[1] - A.tExt[0])), wLand = smooth((A.tLand[0] - tl) / (A.tLand[0] - A.tLand[1])), wIn = smooth(t / A.tEnter);
+    const wTuck = smooth((t - A.tExt[0]) / (A.tExt[1] - A.tExt[0])), wLand = smooth((A.tLand[0] - tl) / (A.tLand[0] - A.tLand[1])), wIn = smooth(t / (st.kind === 'fall' && st.lead ? A.tEnter + (A.tEnterRun - A.tEnter) * st.run : A.tEnter));
     // the salto: the tuck closes in its first quarter and opens in its last third (rotation slows: the kick-out, AL 2)
+    // (its progress u: at its planned rate, faster when the contact comes sooner than planned - a low double jump, ground
+    // higher than foreseen: it hurries to be round by flip.end s before the contact (the user, 2026-12-14: a salto cut by
+    // the landing snapped into the stand) - at most a full turn in flip.fast s; what is left at the contact the caller
+    // turns out over the next generator's first frames)
     let sF = 0;
-    if (st.flip) { st.flip.t += dt; sF = Math.min(1, st.flip.t / st.flip.T); }
+    if (st.flip) { const F = A.flip, rem = land ? land.t - F.end : Infinity;
+      const du = Math.max(dt / st.flip.T, rem > dt ? (1 - st.flip.u) * dt / rem : 1 - st.flip.u);
+      st.flip.t += dt; st.flip.u = Math.min(1, st.flip.u + Math.min(du, dt / F.fast)); sF = st.flip.u; }
     const tuckF = st.flip ? smooth(sF / 0.25) * (1 - smooth((sF - 0.67) / 0.33)) : 0;
     const legFor = s => {
       const role = st.lead ? (s === st.lead ? 'Lead' : 'Trail') : null, k = role ? st.run : 0;
       const pick = n => role && L[n + role] ? mix(L[n], L[n + role], k) : L[n];
-      const p = st.kind === 'fall' ? L.fall : mix(pick('ext'), pick('tuck'), wTuck);
+      // (off a ledge at a run: the stride's legs - the swing leg leading, the push-off leg behind - drawn up as in a
+      // running jump, by the run's share)
+      const jumpL = mix(st.kind === 'wall' ? L.extWall : pick('ext'), pick('tuck'), wTuck);
+      const p = st.kind === 'fall' ? (role ? mix(L.fall, jumpL, st.run) : L.fall) : jumpL;
       return mix(mix(p, L.flip, tuckF), pick('land'), wLand);
     };
-    const armFor = s => { const M = A.arms, p = st.kind === 'fall' ? M.fall[s] : mix(M.ext[s], M.tuck[s], wTuck); return mix(mix(p, M.flip[s], tuckF), M.land[s], wLand); };
-    const lean0 = st.kind === 'fall' ? A.lean.fall : A.lean.ext + (A.lean.tuck - A.lean.ext) * wTuck;
+    // (falling - below where she left the ground - the arms go up: before the salto's hug; the landing's reach takes
+    // them later than the legs, for a fall)
+    if (st.y0 == null) st.y0 = inp.y;
+    const wUp = (inp.vy || 0) > 0 ? smooth(((inp.y - st.y0) / (100 * rig.S) - A.fallArms[0]) / (A.fallArms[1] - A.fallArms[0])) : 0;
+    st.wUp = Math.max(wUp, Math.min(st.wUp || 0, wUp + dt / 0.15));
+    const wLandA = wLand + (smooth((A.fallArmsLand - tl) / A.fallArmsLand) - wLand) * st.wUp;
+    const armFor = s => { const M = A.arms, p = st.kind === 'fall' ? mix(M.fall[s], M.tuck[s], 0.5 * (st.lead ? st.run : 0)) : mix(M.ext[s], M.tuck[s], wTuck); return mix(mix(mix(p, M.up[s], st.wUp), M.flip[s], tuckF), M.land[s], wLandA); };
+    const lean0 = st.kind === 'fall' ? A.lean.fall : (st.kind === 'wall' ? A.lean.wall : A.lean.ext) * (1 - wTuck) + A.lean.tuck * wTuck;
     const j = JSON.parse(JSON.stringify(base)), add = (id, i, v) => { const a = j[id] = (j[id] || [0, 0, 0]).slice(); a[i] += v; };
     leanTrunk(add, lean0 + (A.lean.land - lean0) * wLand);
     for (const id in A.curl) add(id, 0, A.curl[id] * tuckF);
@@ -906,8 +978,9 @@
     pose.root = V.add(pose.root, V.sub(comT, R.fk(rig, pose, fo).com));
     // (leaving the ground, the pelvis height of the pose on the ground fades out over ~0.1 s: a walk off a ledge starts
     // at rest; a jump is too fast for it to show)
-    if (st.prevRootRel != null) { st.carry = { d: st.prevRootRel - (pose.root[1] - inp.y), t0: t }; st.prevRootRel = null; }
-    if (st.carry) pose.root[1] += st.carry.d * Math.exp(-(t - st.carry.t0) / 0.08);
+    // (and its place along the box: the gait's pelvis and the air's centre of mass differ by up to ~10 cm - over 0.12 s)
+    if (st.prevRootRel != null) { st.carry = { d: st.prevRootRel - (pose.root[1] - inp.y), dx: st.prevRootRelX != null ? st.prevRootRelX - (pose.root[0] - inp.x) : 0, t0: t }; st.prevRootRel = null; }
+    if (st.carry) { pose.root[1] += st.carry.d * Math.exp(-(t - st.carry.t0) / 0.08); pose.root[0] += st.carry.dx * Math.exp(-(t - st.carry.t0) / 0.12); }
     // never below the ground (the take-off frames: plantarflexed feet over the ground the box still stands on); not for
     // ground above the box (a foot still over the ledge it walked off: lifting the body for it jumped 17 cm)
     if (inp.ground) {
@@ -915,7 +988,7 @@
       for (const s of ['R', 'L']) for (const k of ['heel_', 'ball_', 'tip_']) { const pt = r.points[k + s], gy = inp.ground(pt[0], inp.y); if (gy != null && gy > inp.y - 2 * rig.S && pt[1] > gy) pen = Math.max(pen, pt[1] - gy); }
       if (pen > 0) pose.root[1] -= pen;
     }
-    st.params = { tl, wLand, wTuck, flip: !!st.flip };
+    st.params = { tl, wLand, wTuck, wUp: st.wUp, flip: !!st.flip };
     return pose;
   }
   // LANDING. The impact speed maps to the real drop height with the same fall time (AL 2: h = 4.905 (v / g)^2 m; the
@@ -955,8 +1028,9 @@
   // The feet stay where they landed (IK) while the legs reach them, until the dive (pinUntil); they are set down again
   // when the soles come round to the ground (repinFrom). Its pace: one roll per `dist` of ground (a curled body rolling
   // without slipping covers about its circumference), within T (s).
-  // rollStart(rig, st, { prevPose, prevX, prevY }) at the contact; roll(rig, st, { x, y, vx, dt, yaw, cheat, base,
-  // ground }) -> pose every frame; st.done when the turn is complete, st.feet the world ankles (for the next generator).
+  // rollStart(rig, st, { prevPose, prevX, prevY, tEnter }) at the contact; roll(rig, st, { x, y, vx, dt, yaw, cheat, base,
+  // ground, air }) -> pose every frame (air: off the ground - a slope's top at speed -: the feet not set down at the
+  // start); st.done when the turn is complete, st.feet the world ankles (for the next generator).
   const ROLL = {
     h: 0.75, v: 2,                 // from this equivalent drop (m) and horizontal speed (m/s) (AL 4; DAI20)
     dist: 2.2, T: [0.55, 0.85],    // m of ground per roll; its duration's bounds (s) [D]
@@ -976,7 +1050,10 @@
     // head (the diagonal parkour roll, JAK 8 [D]) - radians, the window by u (rise from, full, fall from, flat)
     tilt: 1.0, tiltU: [0.16, 0.34, 0.52, 0.68],
     pinUntil: 0.3, stretch: 0.8,   // the feet let go at the dive, or once the leg is stretched to this share of its reach
-    repinFrom: 0.62, flatFrom: [0.55, 0.7], release: 0.15, tEnter: 0.06
+    repinFrom: 0.62, flatFrom: [0.55, 0.7], release: 0.15, tEnter: 0.06,
+    // the bat hand, before it comes down: the forearm turned (deg) so the bat lies along the ground - the knob below the
+    // fist would go into it (the props' clearing turns the wrist only after the fact) [D]; the window by u
+    batTurn: -60, batU: [0.1, 0.22, 0.4, 0.55]
   };
   const hermiteVec = (K, u) => {
     const n = K.length;
@@ -1012,20 +1089,645 @@
     for (const [c, rad] of bodySpheres(rig, r, props)) { const g = ground ? ground(c[0], yNear) : yNear; if (g != null) pen = Math.max(pen, c[1] + rad * rig.S - g); }
     return pen;
   }
+  // A LEG TO A SHOE TIP on a surface (the wall slide, the climb): the tip (the toes bent by pose.j.toes_s) at T, the foot
+  // following the shank - only its dorsiflexion chosen, the nearest to `pitch` deg above the template foot's the ankle
+  // allows (in the side view, toward `side`) - the ankle where the tip lands, refined over the IK's shank until the tip is
+  // within 2 mm; the knee bent toward `into` (a world direction: into the surface) and turned out (o.out x the hip's
+  // outward direction) further while depth(knee, radius) > 0 (cm in the surface); else the try with the least of the
+  // knee in it and the tip off (o.fo: the FK options). Sets pose.q thigh / shank / foot; -> { kd (the knee's depth, cm,
+  // - out), tipOff (cm) }.
+  function legToTip(rig, r, pose, s, T, o) {
+    const R = RIG(), S = rig.S, d2r = Math.PI / 180, fb = rig.by['foot_' + s], tb = rig.by['toes_' + s], tipP = rig.desc.points.tip[1];
+    const tipF = V.add(tb.at, Q.rotate(R.paramsToQuat(tb, pose.j['toes_' + s] || [0, 0, 0]), s === 'L' ? [tipP[0], tipP[1], -tipP[2]] : tipP));   // in the foot frame, cm
+    const out = V.norm(V.sub(r.by['thigh_' + s].p, r.by.pelvis.p)); out[1] = 0;
+    const pitchOf = Rf => { const v = Q.rotate(Rf, fb.to); return Math.atan2(-v[1], v[0] * o.side) / d2r; };
+    const want = pitchOf(o.tplFootR) + o.pitch, kneeR = rig.desc.radii.thigh[1];
+    let best = null;
+    for (const ko of [1, 1.25, 1.6, 2, 2.5, 0.6, 0.3, 0, -0.4].map(k => k * o.out)) {
+      let ik = null, qf = null;
+      const pole = V.add(o.into, V.scale(out, ko));
+      let shR = r.by['shank_' + s].R;
+      for (let it = 0; it < 10; it++) {
+        let bestA = 0, bestE = Infinity;
+        for (let a = fb.dof.a[2]; a <= fb.dof.a[3]; a += 2) { const e = Math.abs(pitchOf(Q.mul(shR, R.paramsToQuat(fb, [a, 0, 0]))) - want); if (e < bestE) { bestE = e; bestA = a; } }
+        qf = R.paramsToQuat(fb, [bestA, 0, 0]);
+        const ank = V.madd(T, Q.rotate(Q.mul(shR, qf), tipF), -S);
+        ik = IK().twoBone(rig, r, 'thigh_' + s, 'shank_' + s, ank, pole, 1);
+        const sh2 = Q.mul(Q.mul(r.by.pelvis.R, ik.qUpper), ik.qLower), moved = V.len(V.sub(Q.rotate(sh2, tipF), Q.rotate(shR, tipF)));
+        shR = sh2;
+        if (moved < 0.2 && it > 0) break;
+      }
+      // (the joints' limits decide: where the clamped leg puts the knee and the tip)
+      pose.q['thigh_' + s] = ik.qUpper; pose.q['shank_' + s] = ik.qLower; pose.q['foot_' + s] = qf;
+      const rf = R.fk(rig, pose, o.fo), knee = rf.by['thigh_' + s].e, tip = rf.points['tip_' + s];
+      const kd = o.depth(knee, kneeR + 1), kneeIn = Math.max(0, kd), tipOff = V.len(V.sub(tip, T)) / S, cost = kneeIn + 3 * tipOff;
+      if (!best || cost < best.cost) best = { cost, ik, qf, kd, tipOff };
+      if (kneeIn <= 0 && tipOff < 0.5) break;
+    }
+    pose.q['thigh_' + s] = best.ik.qUpper; pose.q['shank_' + s] = best.ik.qLower; pose.q['foot_' + s] = best.qf;
+    return best;
+  }
+  // AN ARM TO A WRIST TARGET (the wall slide's plant, the climb's forearms): wrist(ra) -> the target from the current FK
+  // (it may follow the shoulder), the elbow bent toward pole(k) for k in `ladder` - the first whose elbow is out of the
+  // surface (depth(elbow, radius) <= 0), else the least in it; the IK repeated over the new FK (the clavicle follows the
+  // arm's elevation - rig's rhythm - and moves the shoulder). Sets pose.q upperarm / forearm.
+  function armToWrist(rig, r, pose, fo, s, wrist, pole, ladder, depth, memo) {
+    const R = RIG(), S = rig.S, elR = rig.desc.radii.upperarm[1];
+    let best = null;
+    // (memo { k, free }: the turn-out kept while it works - a lower one taken only while the limb is free (moving): a
+    // planted arm's elbow does not jump)
+    let keep = false;
+    for (const k of ladder) {
+      let ra = r, ika = null;
+      for (let it = 0; it < 3; it++) {
+        ika = IK().twoBone(rig, ra, 'upperarm_' + s, 'forearm_' + s, wrist(ra), pole(k), -1);
+        pose.q['upperarm_' + s] = ika.qUpper; pose.q['forearm_' + s] = ika.qLower;
+        if (it < 2) ra = R.fk(rig, pose, fo);
+      }
+      // (the joints' limits decide: the wrist where the clamped arm puts it)
+      const rf = R.fk(rig, pose, fo), off = V.len(V.sub(rf.by['forearm_' + s].e, wrist(rf))) / S;
+      const d = depth ? Math.max(0, depth(rf.by['upperarm_' + s].e, elR)) : 0, cost = d + off, works = d <= 0 && off < 0.5;
+      if (!best || cost < best.cost) best = { cost, ika, k };
+      if (memo && k === memo.k && works) keep = true;
+      if (works) break;
+    }
+    if (memo) {
+      // (the kept one is higher than the first that works: tried too, in the loop's run up to it)
+      if (memo.k != null && !keep && memo.k > best.k && ladder.includes(memo.k)) {
+        const ika = IK().twoBone(rig, r, 'upperarm_' + s, 'forearm_' + s, wrist(r), pole(memo.k), -1);
+        pose.q['upperarm_' + s] = ika.qUpper; pose.q['forearm_' + s] = ika.qLower;
+        const rf = R.fk(rig, pose, fo), off = V.len(V.sub(rf.by['forearm_' + s].e, wrist(rf))) / S;
+        keep = off < 0.5 && (!depth || depth(rf.by['upperarm_' + s].e, elR) <= 0);
+      }
+      const kT = keep && !memo.free ? memo.k : best.k;
+      memo.k = kT;
+      let ra = r, ika = null;
+      for (let it = 0; it < 3; it++) { ika = IK().twoBone(rig, ra, 'upperarm_' + s, 'forearm_' + s, wrist(ra), pole(kT), -1);
+        pose.q['upperarm_' + s] = ika.qUpper; pose.q['forearm_' + s] = ika.qLower; if (it < 2) ra = R.fk(rig, pose, fo); }
+      return;
+    }
+    pose.q['upperarm_' + s] = best.ika.qUpper; pose.q['forearm_' + s] = best.ika.qLower;
+  }
+
+  // THE WALL SLIDE (phase 4). Falling beside a wall while pressing toward it, she faces it: the shoes' toes on the wall
+  // (one foot higher than the other, the toes bent up against it), the forearm of the arm nearer the wall against it
+  // above the shoulder (the elbow down and away from the wall - kinematics_ik.md: a forearm plant; the fist and what it
+  // holds kept off the wall by the wrist and the forearm's twist, as the roll keeps them off the ground: both hands are
+  // full), the other arm out for balance, the trunk leaning back from the wall. (The nearer arm: the cheat turns the
+  // chest toward the viewer, so the far shoulder is ~12 cm farther and its arm would reach across the chest.) No study measured a platformer wall slide or wall jump (aerial_landing.md 5, JAK 6): the
+  // pose is [D], reached by the IK (legs and the bat arm). The centre of mass over the box, as in the air - so the hips
+  // are ~40 cm from the wall and the legs (85 cm) reach it low and fairly straight: feet higher up fold the legs until
+  // the knees are in the wall. The foot's pitch is the nearest to WALL.pitch the ankle allows (dorsiflexion 30 deg: a
+  // sole flat on the wall would need the shank level). The contacts slide down the wall with the box: it is a slide.
+  // wall(rig, st, { x, y (the box bottom), side (+1: the wall on the right), surf(yWorld) -> the wall's surface x or null,
+  // edge (the box side's x), dt, yaw, cheat, base, proj }) -> pose
+  const WALL = {
+    feet: [22, 10],                // cm above the box bottom: the shoe tips on the wall, the higher one the leg whose hip
+                                   // is the farther from the wall (the cheat turns the pelvis) [D]
+    knee: 0.8,                     // the knees turned out (the IK pole: toward the wall + this x outward): off the wall [D]
+    pitch: 15,                     // deg toes up wanted (the ankle's limit decides) [D]
+    toes: 35,                      // deg: the toes bent up against the wall [D]
+    off: 1,                        // cm: the shoe tip off the surface (the sole's thickness is in the tip point)
+    offArm: 3.5,                   // cm: the wrist off the surface (the forearm's half thickness)
+    lean: -8,                      // the trunk, back from the wall [D]
+    legs: [35, 45, 0],             // before the IK (it keeps the bend: its pole)
+    armPlant: [105, 15, 0, 115],   // the planted arm before its IK [D]
+    armFree: [-35, 35, 0, 40],     // the other arm back, away from the wall, for balance [D]
+    twistFree: -80,                // its forearm's twist (pronation): what it holds upright along it, out of the way [D]
+    wrist: 14                      // cm above the shoulder: the planted arm's wrist on the wall
+  };
+  function wall(rig, st, inp) {
+    const R = RIG(), S = rig.S, W = WALL, yaw = inp.yaw || 0, fo = { cheat: inp.cheat }, base = inp.base || R.POSES.stand, side = inp.side || 1;
+    const dt = inp.dt || 0, d2r = Math.PI / 180;
+    st.t = (st.t || 0) + dt;
+    const j = JSON.parse(JSON.stringify(base)), add = (id, i, v) => { const a = j[id] = (j[id] || [0, 0, 0]).slice(); a[i] += v; };
+    leanTrunk(add, W.lean);
+    const b = id => base[id] || [0, 0, 0];
+    for (const s of ['R', 'L']) { j['thigh_' + s] = [W.legs[0], b('thigh_' + s)[1], 0]; j['shank_' + s] = [W.legs[1], 0, 0]; j['foot_' + s] = [W.legs[2], 0, 0]; j['toes_' + s] = [W.toes, 0, 0]; }
+    const pose = { j, q: {}, yaw, root: [0, 0, 0] };
+    const tpl = R.ground(rig, { j: base, yaw }, inp.x, inp.y, fo), tplR = R.fk(rig, tpl, fo), comT = tplR.com;
+    const surf = yy => { const sx = inp.surf ? inp.surf(yy) : null; return sx != null ? sx : inp.edge != null ? inp.edge : inp.x + side * 9; };
+    // (the planted arm: the shoulder nearer the wall, kept for the slide)
+    if (!st.arm) { const g = s => (surf(tplR.by['upperarm_' + s].p[1]) - tplR.by['upperarm_' + s].p[0]) * side; st.arm = g('R') <= g('L') ? 'R' : 'L'; }
+    const pa = st.arm, fa = pa === 'R' ? 'L' : 'R';
+    j['upperarm_' + pa] = W.armPlant.slice(0, 3); j['forearm_' + pa] = [W.armPlant[3], 0, b('forearm_' + pa)[2]];
+    j['upperarm_' + fa] = W.armFree.slice(0, 3); j['forearm_' + fa] = [W.armFree[3], 0, b('forearm_' + fa)[2] + W.twistFree];
+    let r = R.fk(rig, pose, fo);
+    pose.root = V.add(pose.root, V.sub(comT, r.com));
+    r = R.fk(rig, pose, fo);
+    // the feet: the shoe tip on the wall; the pitch about her lateral axis the nearest to W.pitch the ankle allows
+    // (twice: the limbs placed, the root moved by what they moved the centre of mass, the limbs again - within ~0.6 cm:
+    // the pitch and the knee's turn-out are chosen in steps)
+    const limbs = () => {
+      const hipGap = s => (surf(r.by['thigh_' + s].p[1]) - r.by['thigh_' + s].p[0]) * side, hi = hipGap('R') >= hipGap('L') ? 'R' : 'L';
+      const depth = (pt, rad) => rad - (surf(pt[1]) - pt[0]) * side / S;
+      for (const s of ['R', 'L']) {
+        const yT = inp.y - W.feet[s === hi ? 0 : 1] * S, T = [surf(yT) - side * W.off * S, yT, r.points['tip_' + s][2]];
+        legToTip(rig, r, pose, s, T, { fo, side, pitch: W.pitch, tplFootR: tplR.by['foot_' + s].R, into: [side, 0, 0], out: W.knee, depth });
+      }
+      // the planted arm: the wrist on the wall above the shoulder, the elbow down and away from it
+      armToWrist(rig, r, pose, fo, pa, ra => { const sh = ra.by['upperarm_' + pa].p, yW = sh[1] - W.wrist * S; return [surf(yW) - side * W.offArm * S, yW, sh[2]]; },
+        () => [-side * 0.4, 1, 0], [0]);
+    };
+    limbs();
+    r = R.fk(rig, pose, fo); pose.root = V.add(pose.root, V.sub(comT, r.com)); pose.q = {};
+    r = R.fk(rig, pose, fo); limbs();
+    // the fist and the bat off the wall (and the bottle, out to the side): the wrist and the forearm's twist
+    r = R.fk(rig, pose, fo);
+    st.prop = st.prop || { bat: { f: 0, d: 0, w: 0 }, bottle: { f: 0, d: 0, w: 0 } };
+    // (the wall, and the head: the planted fist is above the shoulder, what it holds would cross the face - in the
+    // picture, so after the projection (inp.proj { px, py }, project.js's; the playground's by default): in front of
+    // the face is across it too)
+    const pj = inp.proj || { px: 0, py: 0.4 }, P = v => [v[0] + pj.px * v[2], v[1] - pj.py * v[2]], head = P(r.points.headCentre);
+    const penAt = (c, rad) => { const q = P(c); return Math.max((c[0] - surf(c[1])) * side + rad * S, (11 + rad) * S - Math.hypot(q[0] - head[0], q[1] - head[1])); };
+    for (const k of ['bat', 'bottle']) if (r.props[k]) {
+      // (the bat arm's forearm is set by its quaternion: the twist search works on its parameters)
+      const fid = rig.by[rig.desc.props[k].hand].parentId;
+      if (pose.q[fid]) { pose.j[fid] = R.quatToParams(rig.by[fid], pose.q[fid]); delete pose.q[fid]; }
+      propClear(rig, r, pose, null, 0, k, st.prop[k], st.t > dt ? dt : 1, penAt, true);
+    }
+    st.params = { side, arm: pa };
+    return pose;
+  }
+
+  // THE CLIMB (steep terrain, the user 2026-12-14). Ground too steep to walk (the playground: 40-70 deg) is climbed on
+  // all fours: the feet on the shoe tips, the arms on the fists and the forearms - both hands are full (the user's
+  // choice: she keeps the bat and the bottle). The trunk along the slope, the hips up (CLIMB.pelvis cm off it, more when
+  // a folded leg's knee needs it) and the shoulders down to the forearms; one limb moves at a time in a lateral
+  // sequence (right hand, left foot, left hand, right foot - the quadrupedal crawl [D]), each once per `cycle` cm of
+  // slope. The planted places are a lattice along the slope (each limb's, fixed in the slope's length), so the gait is
+  // a function of the distance climbed - up or down - and a stopped body finishes the move in progress in time
+  // (swingT). The legs and the arms by the shared solvers (legToTip, armToWrist), the props by propClear. The slope: a
+  // line fitted to the surface around the box. Steady on a straight slope of 40-70 deg (the self test: 45, 65): the
+  // contacts within 0.5 cm, nothing in it; at a slope's foot and over its top the feet can be up to ~15 cm off their
+  // places for a moment. No study of human scrambling kinematics was used: all [D].
+  // climbStart(rig, st, { prevPose, prevX, prevY }); climb(rig, st, { x, y (the box bottom), side (+1: up to the right),
+  // surface(x, yNear) -> the surface's y or null, dt, yaw, cheat, base, proj }) -> pose; st.feet the world ankles (for
+  // the next generator)
+  const CLIMB = {
+    angP: [35, 75],                // deg: the slope as the pose takes it
+    // SPEED: q = 0 at v[0], 1 at v[1] (m/s along the slope; up to 1.3 beyond it, followed in qTau s). A slow climb is
+    // a crawl, one limb at a time; a fast one bounds: longer reaches, the limbs longer in the air, the hands nearly
+    // together and then the feet, the hands lifted higher, the trunk surging along the slope and twisting to the
+    // reaching hand - the motion grows with the speed, it is not the slow one played faster (the user, 2026-12-14) [D]
+    v: [0.6, 4.5], qTau: 0.25,
+    // (the user, 2026-12-14: long steps at a normal pace, not quick ant-like ones: a step - half a cycle - 45 cm slow, 1.4 m
+    // fast, ~1.3 to ~3 steps a second as a walk's and a run's; a fast climb is a run up the slope, both feet off between
+    // the steps; the hand only steadies her - a short stab once a cycle)
+    cycle: [90, 280],             // cm of slope per limb cycle [D]
+    // the order in the cycle: the bat's stab, then the left foot, then the right (a crawl's lateral sequence without
+    // the left hand: it carries the bottle - the user, 2026-12-14), the feet closer after the stab fast
+    order: { hand_R: [0, 0], foot_L: [0.33, 0.3], foot_R: [0.67, 0.8] },
+    // (a contact lasts `stance` cm of the climb - a hand's, a foot's: what the arm and the leg can follow from their
+    // place's middle; the rest of the cycle the limb moves - a fast climb's long steps are mostly flight)
+    stance: { hand: [30, 30], foot: [38, 28] },   // cm: a hand's, a foot's contact (the hand steadies her - a short touch; a
+                                   // bound's feet are down briefly: the legs' room along the slope is short)
+    swingT: [0.3, 0.15],           // its least duration (s): a stopped body finishes the move in progress
+    // (a move eases in and out - but a fast one less: eased, a long step's foot passes the body mid-way and folds the leg
+    // under the hip; ease: the linear share, slow / fast)
+    ease: [0, 0.6],
+    lift: [9, 22],
+    kick: 1,                 // cm off the surface at the middle of a move (a 1 - cos bump) [D]
+    hand: [40, 50], foot: [-44, -48],   // cm up the slope from the pelvis: the middle of the bat knob's / a shoe tip's stance -
+                                   // the knob under the right shoulder, the feet within the legs' reach as the hips rise [D]
+    surge: 5, bob: 6,              // cm x q: the pelvis along the slope and off it, once a cycle (a bound's push) [D]
+    twist: 12, flexWave: 7, look: 10,   // deg x q: the trunk's twist to the reaching hand, its flex wave, the head up [D]
+    pelvis: 38,                    // cm from the surface (along its normal) [D]; more as the knees need it:
+    // (FRONT POINTING - the user, 2026-12-14: the legs as on an ice slope in crampons: the soles level, the shoe tips
+    // kicked into the slope, the legs long, the hips off it - the steeper the slope, the more: per deg beyond 45 the
+    // pelvis steep[0] cm further off it and the feet steep[1] cm further down it; the feet lift out level - C.kick)
+    steep: [0.52, -0.4],
+    hipT: 0.08,                    // s
+    hipLean: 50,                   // cm: the hips' rise over this leans the trunk (atan) - the shoulders stay [D]
+    along: -10,                    // cm along the slope from the surface point under the box's centre [D]
+    // the trunk's lean from upright: trunk[0] deg more upright than the slope, at least trunk[1] - leaning into it, not
+    // bowed over it (the user, 2026-12-14: she bent over too much; 45 deg: 37, was 53), the stab still in reach
+    trunk: [8, 24],
+    // THE START: she goes on forward and leans into the slope - no bow in place: the trunk, the pelvis and the limbs go
+    // from the last pose to the climb's over the first enter[0] + q enter[1] cm climbed (at least enterT s), the hands
+    // reaching up first, the feet after them (delays, in moves) [D]
+    enter: [50, 60], enterT: 0.5, delay: { hand_R: 0, foot_L: 0.5, foot_R: 0.85 },
+    handOut: 6,                    // cm: the bat's knob out from the right shoulder
+    offFoot: 1,                    // cm: the shoe tip off the surface
+    // THE BAT AS A DAGGER (the user, 2026-12-14; an ice axe's piolet poignard): the right fist holds the handle as a
+    // dagger held blade down - the knob out of the little finger's side - and stabs the knob `dig` cm into the slope
+    // at the chest's height, then pulls on it; the bat out of the slope (dir: along it, out of it, sideways), the
+    // elbow bent, low, behind the fist down the slope (pole: along, out of the slope, then out to the side by the
+    // elbowOut ladder), the forearm along the slope up to the fist; the wrist and the forearm turn at most `rate` deg/s.
+    // The left arm carries the bottle: the wrist `carry` cm from the shoulder (along the slope, out of it), the elbow
+    // out of the slope [D]
+    // (the trunk rolled about the spine - the right shoulder down to the stab: roll facing right, left - the cheat turns
+    // the chest toward the viewer, facing left the shoulder is already there)
+    stab: { dig: 3, dir: [0.8, 1, 0.4], rate: 900, pole: [-1, 0.15], elbowOut: [0.4, 1] }, carry: [-24, 14], roll: [35, 0],
+    upT: 0.25, upLean: 25,          // over the top: s to stand up; the trunk's forward lean then (deg) [D]
+    pitch: 5,                      // deg toes up wanted, world (the ankle's limit decides): the soles nearly level
+    legs: [70, 90, 0], toes: 30, knee: 0.6, arms: [140, 25, 0, 80],   // before the IK; the knees' turn-out (legToTip)
+    armRate: [1200, 3000],         // deg/s: the most an arm's bone turns
+    elbowOut: [0.3, 0.6, 1, 1.6, 2.5, 4]   // the elbows bent into the surface, turned out until they are out of it
+  };
+  const CLIMB_TRUNK = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'];
+  function climbStart(rig, st, inp) {
+    const R = RIG();
+    for (const k in st) delete st[k];
+    st.t = 0; st.s = 0; st.phi = 0; st.limbs = null; st.prop = { bat: { f: 0, d: 0, w: 0 }, bottle: { f: 0, d: 0, w: 0 } };
+    const pp = inp.prevPose;
+    st.prevRel = pp && pp.root && inp.prevX != null ? [pp.root[0] - inp.prevX, pp.root[1] - inp.prevY] : null;
+    // (where the last pose had the trunk and the limbs: the feet stay where they stand, the wrists go with the box)
+    st.from = null;
+    if (pp && inp.prevX != null) {
+      const r = R.fk(rig, pp, { cheat: inp.cheat }), par = id => pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : pp.j && pp.j[id] ? pp.j[id].slice() : [0, 0, 0];
+      st.from = { j: {}, limb: {} };
+      for (const id of CLIMB_TRUNK) st.from.j[id] = par(id);
+      for (const s of ['R', 'L']) st.from.limb['foot_' + s] = { world: true, p: r.points['tip_' + s].slice() };
+      // (the right hand's contact is the bat's knob)
+      const w = r.props.bat.start; st.from.limb.hand_R = { world: false, p: [w[0] - inp.prevX, w[1] - inp.prevY, w[2]] };
+    }
+  }
+  function climb(rig, st, inp) {
+    const R = RIG(), S = rig.S, C = CLIMB, yaw = inp.yaw || 0, fo = { cheat: inp.cheat }, base = inp.base || R.POSES.stand, side = inp.side || 1;
+    const dt = inp.dt || 0, d2r = Math.PI / 180, x = inp.x, y = inp.y;
+    st.t = (st.t || 0) + dt;
+    const surfY = (xx, yy) => { const g = inp.surface ? inp.surface(xx, yy) : null; return g; };
+    // the slope: a line through the surface over +-12 units (48 cm) around the box's centre - its angle (followed in
+    // ~0.12 s; for the pose within C.angP: over a slope's top the ground flattens under her before her feet are up) and
+    // its point under the box, B (a corner - the foot of a slope, its top - is rounded off)
+    let sx = 0, sy = 0, sxx = 0, sxy = 0, n0 = 0;
+    for (let k = -12; k <= 12; k += 2) { const g = surfY(x + k, y); if (g == null) continue; sx += k; sy += g; sxx += k * k; sxy += k * g; n0++; }
+    const fit = n0 >= 3 && n0 * sxx - sx * sx > 0, slopeB = fit ? (n0 * sxy - sx * sy) / (n0 * sxx - sx * sx) : -side * Math.tan(60 * d2r);
+    const angT = Math.max(C.angP[0], Math.min(C.angP[1], Math.atan(Math.abs(slopeB)) / d2r)) * d2r;
+    st.ang = st.ang == null ? angT : st.ang + (angT - st.ang) * (1 - Math.exp(-dt / 0.12));
+    const ang = st.ang, tU = [side * Math.cos(ang), -Math.sin(ang), 0], nU = [-side * Math.sin(ang), -Math.cos(ang), 0];   // up the slope; out of it
+    const gB = fit ? (sy - slopeB * sx) / n0 : surfY(x, y), B = [x, gB != null ? gB : y + Math.tan(ang) * 9, 0];
+    // the distance climbed (cm, along the slope), the speed and its factor q, the cycle's phase (it advances by the
+    // distance over the current cycle's length)
+    const ds = st.B0 ? V.dot(V.sub(B, st.B0), tU) / S : 0;
+    st.s += ds; st.B0 = B;
+    const vNow = dt > 0 ? Math.abs(ds) / 100 / dt : 0;
+    st.v = st.v == null ? vNow : st.v + (vNow - st.v) * (1 - Math.exp(-dt / 0.1));
+    const qT = Math.max(0, Math.min(1.3, (st.v - C.v[0]) / (C.v[1] - C.v[0])));
+    st.q = st.q == null ? qT : st.q + (qT - st.q) * (1 - Math.exp(-dt / C.qTau));
+    const q = st.q, lq = ab => ab[0] + (ab[1] - ab[0]) * Math.min(1, q), qx = Math.max(0, q);
+    const cycle = lq(C.cycle), swingH = Math.max(0.25, 1 - lq(C.stance.hand) / cycle), swingF = Math.max(0.25, 1 - lq(C.stance.foot) / cycle), swingT = lq(C.swingT), lift = lq(C.lift);
+    const swingOf = k => k[0] === 'h' ? swingH : swingF;
+    const order = {}; for (const k in C.order) order[k] = lq(C.order[k]);
+    st.phi += ds / cycle;
+    const phi = st.phi, dPhi = ds / cycle;
+    // the start: 0 -> 1 over the first cm climbed (or the time)
+    const kE = st.from ? smooth(Math.max(st.s / (C.enter[0] + C.enter[1] * Math.min(1, q)), st.t / C.enterT)) : 1;
+    // the pose: the trunk along the slope, the head up toward where she climbs; at speed the trunk's flex wave and its
+    // twist toward the reaching hand
+    const j = JSON.parse(JSON.stringify(base)), add = (id, i, v) => { const a = j[id] = (j[id] || [0, 0, 0]).slice(); a[i] += v; };
+    const L = Math.max(C.trunk[1], 90 - ang / d2r - C.trunk[0]), wv = Math.cos(2 * Math.PI * phi), tw = Math.sin(2 * Math.PI * (phi - order.hand_R - 0.1));
+    add('pelvis', 0, 0.55 * L); add('spine1', 0, 0.15 * L); add('spine2', 0, 0.15 * L); add('spine3', 0, 0.15 * L); add('neck', 0, -0.45 * L - C.look * qx); add('head', 0, -0.2 * L);
+    for (const id of ['spine1', 'spine2', 'spine3']) { add(id, 0, C.flexWave * qx * wv / 3); add(id, 2, C.twist * qx * tw / 3); }
+    if (kE < 1) for (const id of CLIMB_TRUNK) { const a = st.from.j[id], b = j[id] || [0, 0, 0]; j[id] = a.map((v, i) => v + (b[i] - v) * kE); }
+    // OVER THE TOP (inp.top: her hands are over the slope's top - the user, 2026-12-14: she does not leave it on all
+    // fours): up 0 -> 1 in C.upT s - the trunk up to the stand's leaned C.upLean deg forward, the arms back to the
+    // stand's (the bat and the bottle carried), the feet stepping on up the slope
+    st.up = st.up == null ? (inp.top ? 1 : 0) : Math.max(0, Math.min(1, st.up + (inp.top ? 1 : -1) * dt / C.upT));
+    const up = smooth(st.up);
+    if (up > 0) {
+      const jU = {}; for (const id of CLIMB_TRUNK) jU[id] = (base[id] || [0, 0, 0]).slice();
+      leanTrunk((id, i, v) => { if (jU[id]) jU[id][i] += v; }, C.upLean);
+      for (const id of CLIMB_TRUNK) { const a = j[id] || [0, 0, 0]; j[id] = a.map((v, i) => v + (jU[id][i] - v) * up); }
+    }
+    const b = id => base[id] || [0, 0, 0];
+    for (const s of ['R', 'L']) {
+      j['thigh_' + s] = [C.legs[0], b('thigh_' + s)[1], 0]; j['shank_' + s] = [C.legs[1], 0, 0]; j['foot_' + s] = [C.legs[2], 0, 0]; j['toes_' + s] = [C.toes, 0, 0];
+      j['upperarm_' + s] = C.arms.slice(0, 3); j['forearm_' + s] = [C.arms[3], 0, b('forearm_' + s)[2]];
+    }
+    const pose = { j, q: {}, yaw, root: [0, 0, 0] };
+    // (the bat still turned in the fingers from a sprint - inp.gripK - turns back as the stab is solved with it)
+    const gk = inp.gripK ? gripStep(inp.gripK, 0, dt) : 0, gd = gk > 0 ? batGrip(rig, gk).bat : rig.desc.props.bat.dir;
+    pose.gripK = gk; if (gk > 0) pose.grip = batGrip(rig, gk);
+    const tpl = R.ground(rig, { j: base, yaw }, x, y, fo), tplR = R.fk(rig, tpl, fo);
+    // the pelvis: off the slope, at speed surging along it and bobbing once a cycle (the push after the feet land)
+    const surge = C.surge * qx * Math.sin(2 * Math.PI * (phi - order.foot_L)), bob = C.bob * qx * (0.5 - 0.5 * Math.cos(2 * Math.PI * (phi - order.foot_L)));
+    const steep = Math.max(0, ang / d2r - 45);
+    pose.root = V.add(V.madd(B, tU, (C.along + surge) * S), V.scale(nU, (C.pelvis + C.steep[0] * steep + bob) * S)); pose.root[2] = tpl.root[2];
+    // (the start: from the last generator's pelvis, carried with the box, as the trunk comes down)
+    if (st.prevRel) { st.carry = [st.prevRel[0] - (pose.root[0] - x), st.prevRel[1] - (pose.root[1] - y)]; st.prevRel = null; }
+    if (st.carry) { pose.root[0] += st.carry[0] * (1 - kE); pose.root[1] += st.carry[1] * (1 - kE); if (kE >= 1) st.carry = null; }
+    const hip0 = st.hip || 0;
+    pose.root = V.madd(pose.root, nU, hip0 * S * kE);
+    // the trunk turned about the spine: the right shoulder down to the stabbing fist (C.roll facing right, left: the
+    // cheat turns the chest toward the viewer, so the turn differs)
+    for (const id of ['spine1', 'spine2', 'spine3']) add(id, 2, C.roll[side > 0 ? 0 : 1] * kE / 3);
+    let r = R.fk(rig, pose, fo);
+    // a place on the slope `a` cm along it from the box's (st.s), at depth z: the surface below / above that point
+    const onSurf = (a, z) => { const qq = V.madd(B, tU, (a - st.s + C.along) * S), g = surfY(qq[0], qq[1]); return [qq[0], g != null ? g : qq[1], z]; };
+    const zOf = { hand_R: r.by.upperarm_R.p[2] - C.handOut * S * (r.by.upperarm_R.p[2] < r.by.upperarm_L.p[2] ? 1 : -1), hand_L: r.by.upperarm_L.p[2] + C.handOut * S * (r.by.upperarm_R.p[2] < r.by.upperarm_L.p[2] ? 1 : -1),
+      foot_R: r.points.tip_R[2], foot_L: r.points.tip_L[2] };
+    // (slot n: the limb moves to it during the phase order + n .. + swing and stays there to order + n + 1; at its
+    // stance's middle the place is the limb's offset from the pelvis. The places are along the slope from the current
+    // phase and cycle)
+    const offOf = k => k === 'hand_R' ? lq(C.hand) : lq(C.foot) + C.steep[1] * steep;
+    const lattice = (k, n) => st.s + (order[k] + n + (1 + swingOf(k)) / 2 - phi) * cycle + offOf(k);
+    st.limbs = st.limbs || {};
+    const box = [x, y, 0];
+    for (const k in C.order) {
+      const want = Math.floor(phi - order[k]);
+      let Lm = st.limbs[k];
+      if (!Lm) {
+        // (the start: each limb from where it was, a move delayed by delay[k] moves)
+        const fr = st.from && st.from.limb[k];
+        // (with nothing to come from: as the cycle has it now - on its slot's place, or on its way there from the last)
+        const f0 = (phi - order[k] - want) / swingOf(k);
+        Lm = st.limbs[k] = fr ? { slot: want - 1, plant: null, pos: null, mv: { from: null, fr, to: want, prog: -C.delay[k] } }
+          : f0 < 1 ? { slot: want - 1, plant: null, pos: onSurf(lattice(k, want - 1), zOf[k]), mv: { from: onSurf(lattice(k, want - 1), zOf[k]), to: want, prog: f0 } }
+          : { slot: want, plant: onSurf(lattice(k, want), zOf[k]), mv: null };
+      }
+      if (!Lm.mv && want > Lm.slot) Lm.mv = { from: Lm.plant.slice(), to: want, prog: 0 };
+      if (Lm.mv && Lm.mv.to < want) Lm.mv.to = want;
+      if (Lm.mv) {
+        // (the move follows the climb; only a body (nearly) stopped finishes it in swingT - moving, a long step would
+        // land early, far ahead of its place)
+        const m = Lm.mv; m.prog = Math.min(1, m.prog + Math.max((1 - smooth(st.v / 0.3)) * dt / swingT, Math.abs(dPhi) / swingOf(k)));
+        const to = onSurf(lattice(k, m.to), zOf[k]);
+        // (from where it was: the place that puts the wrist / the shoe tip there)
+        const frAt = () => V.madd(m.fr.world ? m.fr.p : V.add(m.fr.p, box), nU, (k === 'hand_R' ? C.stab.dig : -C.offFoot) * S);
+        if (m.prog <= 0) Lm.pos = frAt();
+        else {
+          if (!m.from) m.from = m.fr ? frAt() : Lm.pos.slice();
+          // (a fast reach rises sooner and comes down onto its place: the bump's top moves earlier with q)
+          const w = smooth(m.prog) + (m.prog - smooth(m.prog)) * lq(C.ease), pk = Math.pow(m.prog, 1 + 0.4 * Math.min(1, q));
+          // (a foot leaves and comes in level - the front points pulled out of the ice and kicked into it: lifted out of
+          // the slope toward the horizontal by C.kick, as far off it along its normal as a hand)
+          let D = nU;
+          if (k[0] === 'f') { D = V.norm(V.lerp(nU, [-side, 0, 0], C.kick)); D = V.scale(D, 1 / Math.max(0.5, V.dot(D, nU))); }
+          Lm.pos = V.madd(V.lerp(m.from, to, w), D, lift * S * (1 - Math.cos(2 * Math.PI * pk)) / 2);
+        }
+        if (m.prog >= 1) { Lm.slot = m.to; Lm.plant = to; Lm.mv = null; Lm.pos = to.slice(); }
+      } else Lm.pos = Lm.plant.slice();
+    }
+    // the surface's depth (cm in it, perpendicular: the vertical depth x cos of the slope) of a sphere of radius rad
+    const depth = (pt, rad) => { const g = surfY(pt[0], pt[1]); return g == null ? -Infinity : rad - (g - pt[1]) / S * Math.cos(ang); };
+    // the legs: the shoe tips on their places. (A foot near the hip folds its leg until the knee is in the slope, the
+    // farthest leaves it straight: the pelvis rises off the slope as far as the knees need - the hips come up as a
+    // foot is drawn up [D] - and settles back in hipT)
+    const legs = () => { let kd = -Infinity;
+      for (const s of ['R', 'L']) {
+        const T = V.madd(st.limbs['foot_' + s].pos, nU, C.offFoot * S);
+        const lb = legToTip(rig, r, pose, s, T, { fo, side, pitch: C.pitch, tplFootR: tplR.by['foot_' + s].R, into: V.scale(nU, -1), out: C.knee, depth });
+        kd = Math.max(kd, lb.kd);
+      }
+      return kd; };
+    const liftT = Math.max(0, hip0 + legs());
+    st.hip = st.hip == null || st.t <= dt || liftT > hip0 ? liftT : hip0 + (liftT - hip0) * (1 - Math.exp(-dt / C.hipT));
+    pose.root = V.madd(pose.root, nU, (st.hip - hip0) * S * kE); pose.q = {};
+    // (the hips up, the shoulders stay: the trunk leans as much more into the slope - the hand keeps its reach)
+    const hipLean = Math.atan2(st.hip * kE, C.hipLean) / d2r * (1 - up);
+    for (const id of ['spine1', 'spine2', 'spine3']) add(id, 0, hipLean / 3);
+    r = R.fk(rig, pose, fo); legs();
+    // the arms (the user, 2026-12-14): the right hand stabs the bat's knob into the slope as a dagger and pulls on it -
+    // the fist up the handle from the knob, the bat out of the slope along C.stab.dir; the left arm carries the bottle
+    const outR = r.by.upperarm_R.p[2] < r.by.upperarm_L.p[2] ? -1 : 1;   // the right shoulder's side (z)
+    const knobT = V.madd(st.limbs.hand_R.pos, nU, -C.stab.dig * S);
+    // (the bat out of the slope, leaning up it - its barrel ahead of her head - and out to her right: C.stab.dir along
+    // the slope, out of it, sideways)
+    const stabD = V.norm([tU[0] * C.stab.dir[0] + nU[0] * C.stab.dir[1], tU[1] * C.stab.dir[0] + nU[1] * C.stab.dir[1], outR * C.stab.dir[2]]);
+    const pr = rig.desc.props.bat, hb = rig.by.hand_R, fb = rig.by.forearm_R;
+    const knobOf = rr => rr.props.bat.start;
+    // (the fist's place from the knob's: the offset the last solution had, world)
+    st.stabOff = st.stabOff || V.scale(stabD, (pr.gripAt + 6) * S);
+    st.elbow = st.elbow || {};
+    const memoR = st.elbow.R = st.elbow.R || {}; memoR.free = !!st.limbs.hand_R.mv;
+    // the bat along stabD by the wrist (flexion, deviation) and the forearm's twist (their own values, not changes of
+    // the IK's: the IK's twist moves with its elbow): the least angle, from the last frame's, by coordinate descent
+    // within the joints' ranges and C.stab.rate deg/s; nearer the last frame's breaks ties (the twist about the bat)
+    // (the forearm's quaternion from the IK is kept - the arms' rate limit works on it - and its twist replaced)
+    const h0 = (j.hand_R || [0, 0, 0]).slice(), hd = hb.dof, fd = fb.dof;
+    const a0 = st.batA ? Object.assign({}, st.batA) : null, lim = a0 && dt > 0 ? C.stab.rate * dt : 180;
+    let fqIK = null;
+    const solveBat = () => {
+      const ra = R.fk(rig, pose, fo), ua = ra.by.upperarm_R;
+      fqIK = pose.q[fb.id] || fqIK;
+      const f0 = R.quatToParams(fb, fqIK); delete pose.q[fb.id];
+      const ref = a0 || { f: h0[0], d: h0[1], w: f0[2] };
+      const box = { f: [Math.max(hd.a[2], ref.f - lim), Math.min(hd.a[3], ref.f + lim)], d: [Math.max(hd.b[2], ref.d - lim), Math.min(hd.b[3], ref.d + lim)],
+        w: [Math.max(fd.t[1], ref.w - lim), Math.min(fd.t[2], ref.w + lim)] };
+      const cost = a => { const Rf = Q.mul(ua.R, R.clampQuat(fb, R.paramsToQuat(fb, [f0[0], f0[1], a.w])));
+        const Rh = Q.mul(Rf, R.clampQuat(hb, R.paramsToQuat(hb, [a.f, a.d, h0[2]])));
+        return 1 - V.dot(V.norm(Q.rotate(Rh, gd)), stabD) + 4e-6 * ((a.f - ref.f) ** 2 + (a.d - ref.d) ** 2 + (a.w - ref.w) ** 2); };
+      const a = Object.assign({}, st.batA || ref);
+      for (const k in box) a[k] = Math.max(box[k][0], Math.min(box[k][1], a[k]));
+      let c = cost(a);
+      for (const stp of [24, 12, 6, 3, 1.5, 0.75]) for (let rep = 0; rep < 4; rep++) { let moved = false;
+        for (const k of ['f', 'd', 'w']) for (const sg of [1, -1]) { const b2 = Object.assign({}, a); b2[k] = Math.max(box[k][0], Math.min(box[k][1], b2[k] + sg * stp)); const c2 = cost(b2); if (c2 < c - 1e-7) { Object.assign(a, b2); c = c2; moved = true; } }
+        if (!moved) break; }
+      st.batA = a;
+      pose.j.hand_R = [a.f, a.d, h0[2]]; pose.j[fb.id] = [f0[0], f0[1], a.w];
+    };
+    const armLen = (V.len(rig.by.upperarm_R.to) + V.len(rig.by.forearm_R.to)) * S;
+    const armR = () => {
+      // (within reach: the IK beyond it is unreliable - the knob then short of its place)
+      let W0 = V.add(knobT, st.stabOff); const shR = r.by.upperarm_R.p, dW = V.sub(W0, shR), lW = V.len(dW);
+      if (lW > 0.97 * armLen) W0 = V.madd(shR, dW, 0.97 * armLen / lW);
+      const out = V.norm(V.sub(r.by.upperarm_R.p, r.by.spine3.p)); out[1] = 0;
+      // (a dagger's stab: the elbow low behind the fist, down the slope, the forearm along the slope up to it; the bat
+      // out of the fist's thumb side, the knob out of the little finger's into the slope)
+      const pl = C.stab.pole;
+      armToWrist(rig, r, pose, fo, 'R', () => W0, k => V.add(V.add(V.scale(tU, pl[0]), V.scale(nU, pl[1])), V.scale(V.norm(out), k)), C.stab.elbowOut, depth, memoR);
+      return W0;
+    };
+    const wristAt = {};
+    // (the hand's turn about the bat moves the fist about the knob: placed again until the knob is on its place)
+    // (the best of the tries kept)
+    let bestR = null;
+    for (let it = 0; it < 5; it++) {
+      wristAt.R = armR(); solveBat();
+      const ra = R.fk(rig, pose, fo), kErr = V.len(V.sub(knobOf(ra), knobT));
+      if (!bestR || kErr < bestR.e) bestR = { e: kErr, off: V.sub(ra.by.forearm_R.e, knobOf(ra)), W: wristAt.R, qu: pose.q.upperarm_R, qf: fqIK, jh: pose.j.hand_R.slice(), jf: pose.j[fb.id].slice(), A: Object.assign({}, st.batA), mk: memoR.k };
+      st.stabOff = V.sub(ra.by.forearm_R.e, knobOf(ra));
+      if (kErr < 0.3 * S) break;
+    }
+    wristAt.R = bestR.W; pose.q.upperarm_R = bestR.qu; fqIK = bestR.qf; pose.j.hand_R = bestR.jh; pose.j[fb.id] = bestR.jf; st.batA = bestR.A; memoR.k = bestR.mk; st.stabOff = bestR.off;
+    // the left arm carries the bottle: the wrist down the slope from the shoulder and out of the slope (C.carry), the
+    // elbow bent out of the slope and a little out to her left
+    {
+      const sh = r.by.upperarm_L.p, W = wristAt.L = V.add(V.madd(V.madd(sh, tU, C.carry[0] * S), nU, C.carry[1] * S), [0, 0, -outR * 4 * S]);
+      let ra = r;
+      for (let it = 0; it < 2; it++) {
+        const ika = IK().twoBone(rig, ra, 'upperarm_L', 'forearm_L', W, V.add(nU, [0, 0, -outR * 0.5]), -1);
+        pose.q.upperarm_L = ika.qUpper; pose.q.forearm_L = ika.qLower; ra = R.fk(rig, pose, fo);
+      }
+    }
+    // (an arm turns at most C.armRate: the elbow's turn-out changes in steps - the ladder - and a step would jump it; the
+    // elbow so slowed, the wrist is put back on its place by the IK with the elbow's plane through where it went)
+    st.armQ = st.armQ || {};
+    for (const s of ['R', 'L']) {
+      let slowed = false;
+      if (s === 'R') pose.q[fb.id] = fqIK;
+      const unslowed = { ['upperarm_' + s]: pose.q['upperarm_' + s], ['forearm_' + s]: pose.q['forearm_' + s] };
+      for (const id of ['upperarm_' + s, 'forearm_' + s]) {
+        const q0 = st.armQ[id], q1 = pose.q[id];
+        if (q0 && q1 && dt > 0) { const d = Math.min(1, Math.abs(q0[0] * q1[0] + q0[1] * q1[1] + q0[2] * q1[2] + q0[3] * q1[3])), a = 2 * Math.acos(d) / d2r, lim = lq(C.armRate) * dt;
+          if (a > lim) { pose.q[id] = Q.slerp(q0, q1, lim / a); slowed = true; } }
+      }
+      if (slowed) {
+        let ra = R.fk(rig, pose, fo);
+        const W0 = wristAt[s], pole = V.sub(ra.by['upperarm_' + s].e, V.lerp(ra.by['upperarm_' + s].p, W0, 0.5));
+        for (let it = 0; it < 2; it++) { const ika = IK().twoBone(rig, ra, 'upperarm_' + s, 'forearm_' + s, W0, pole, -1);
+          pose.q['upperarm_' + s] = ika.qUpper; pose.q['forearm_' + s] = ika.qLower; if (it < 1) ra = R.fk(rig, pose, fo); }
+        // (the joints' limits can keep that elbow's plane from the wrist's place: then the unslowed arm)
+        ra = R.fk(rig, pose, fo);
+        if (V.len(V.sub(ra.by['forearm_' + s].e, W0)) / S > 2) { pose.q['upperarm_' + s] = unslowed['upperarm_' + s]; pose.q['forearm_' + s] = unslowed['forearm_' + s]; }
+      }
+      for (const id of ['upperarm_' + s, 'forearm_' + s]) st.armQ[id] = pose.q[id] ? pose.q[id].slice() : null;
+      if (s === 'R') solveBat();
+    }
+    // (over the top: the arms back to the stand's)
+    if (up > 0) for (const sd of ['R', 'L']) {
+      for (const id of ['upperarm_' + sd, 'forearm_' + sd]) {
+        const qc = pose.q[id] || R.clampQuat(rig.by[id], R.paramsToQuat(rig.by[id], pose.j[id] || [0, 0, 0])), qb = R.clampQuat(rig.by[id], R.paramsToQuat(rig.by[id], base[id] || [0, 0, 0]));
+        pose.q[id] = Q.slerp(qc, qb, up);
+      }
+      const hc = pose.j['hand_' + sd] || [0, 0, 0], hbs = base['hand_' + sd] || [0, 0, 0]; pose.j['hand_' + sd] = hc.map((v, i) => v + (hbs[i] - v) * up);
+    }
+    // the bottle out of the slope and off the face (as on the wall; the bat is placed by its knob - over the top it too)
+    r = R.fk(rig, pose, fo);
+    const pj = inp.proj || { px: 0, py: 0.4 }, P = v => [v[0] + pj.px * v[2], v[1] - pj.py * v[2]], head = P(r.points.headCentre);
+    const penAt = (c, rad) => { const q = P(c), g = surfY(c[0], c[1]); return Math.max(g == null ? -Infinity : (rad * S - (g - c[1]) * Math.cos(ang)), (11 + rad) * S - Math.hypot(q[0] - head[0], q[1] - head[1])); };
+    for (const k of up > 0.5 ? ['bat', 'bottle'] : ['bottle']) if (r.props[k]) {
+      const fid = rig.by[rig.desc.props[k].hand].parentId;
+      if (pose.q[fid]) { pose.j[fid] = R.quatToParams(rig.by[fid], pose.q[fid]); delete pose.q[fid]; }
+      // (the wrist turns faster as the arms do: a fast reach)
+      propClear(rig, r, pose, null, 0, k, st.prop[k], st.t > dt ? dt * (1 + 2 * Math.min(1, q)) : 1, penAt, true);
+    }
+    r = R.fk(rig, pose, fo);
+    st.feet = { R: r.by.shank_R.e.slice(), L: r.by.shank_L.e.slice() };
+    st.params = { ang: ang / d2r, phi, q, kE, up };
+    return pose;
+  }
+
+  // THE SLIDE DOWN STEEP GROUND (the user, 2026-12-14: the inertia carries her down a big slope - she slides on her
+  // heels with the arms spread to keep her balance, as on ice). She faces down the slope: the leading leg nearly straight
+  // on its heel ahead, the other bent under her, its heel behind; the pelvis over them, back up the slope; the trunk
+  // leaning a little forward; the arms out to the sides, waving for balance (two slow waves out of step, the trunk
+  // swaying against them); the heels chatter on the ground (a small bob). All [D].
+  // slideStart(rig, st, { prevPose, prevX, prevY, cheat }); slide(rig, st, { x, y, side (+1: down to the right),
+  // surface(x, yNear), v (m/s), dt, yaw, cheat, base, proj }) -> pose
+  const SLIDE = {
+    lead: 'L', heels: [38, 4],     // cm along the slope from the point under the box: the leading heel, the other [D]
+    hip: [68, -0.2], back: [-8, -0.33],   // cm (+ per deg of slope): the pelvis above that point (world vertical), along the
+                                   // travel (world horizontal): sitting back behind the feet, lower and further back into
+                                   // a steeper slope; the pelvis at least clear cm off the slope (its normal)
+    clear: 26,
+    pitch: 28,                     // deg: the soles toes up against the slope (the heels on it; the ankle's limit decides)
+    lean: [0, 0.12],               // deg forward: + x the slope (deg)
+    arms: [45, 65, 0, 30],         // shoulder flexion, abduction, twist; elbow: up and out
+    // the balance: the arms wheel (flexion waves, the two out of step by half a wave), out and in (abduction), the trunk
+    // sways; Hz of the two waves
+    wave: { hz: [1.1, 1.6], flex: 30, abd: 15, sway: 6, bob: 1.2, bobHz: 7 },
+    knee: 0.15, enterT: 0.22
+  };
+  const SLIDE_IDS = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'].concat(...['R', 'L'].map(s => ['thigh_', 'shank_', 'foot_', 'toes_', 'clavicle_', 'upperarm_', 'forearm_', 'hand_'].map(b => b + s)));
+  function slideStart(rig, st, inp) {
+    const R = RIG(), pp = inp.prevPose;
+    for (const k in st) delete st[k];
+    st.t = 0; st.prop = { bat: { f: 0, d: 0, w: 0 }, bottle: { f: 0, d: 0, w: 0 } }; st.from = null;
+    if (pp && pp.root && inp.prevX != null) {
+      st.from = { q: {}, j: {}, tip: {}, rel: [pp.root[0] - inp.prevX, pp.root[1] - inp.prevY, pp.root[2]] };
+      for (const id of SLIDE_IDS) st.from.q[id] = pp.q && pp.q[id] ? pp.q[id].slice() : R.clampQuat(rig.by[id], R.paramsToQuat(rig.by[id], (pp.j && pp.j[id]) || [0, 0, 0]));
+      for (const id of CLIMB_TRUNK) st.from.j[id] = pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : ((pp.j && pp.j[id]) || [0, 0, 0]).slice();
+      // (the shoe tips, with the box: the feet go from there to their places on the slope, kept above it)
+      const r = R.fk(rig, pp, { cheat: inp.cheat });
+      for (const s2 of ['R', 'L']) { const tp = r.points['tip_' + s2]; st.from.tip[s2] = [tp[0] - inp.prevX, tp[1] - inp.prevY, tp[2]]; }
+    }
+  }
+  function slide(rig, st, inp) {
+    const R = RIG(), S = rig.S, C = SLIDE, yaw = inp.yaw || 0, fo = { cheat: inp.cheat }, base = inp.base || R.POSES.stand, side = inp.side || 1;
+    const dt = inp.dt || 0, d2r = Math.PI / 180, x = inp.x, y = inp.y;
+    st.t = (st.t || 0) + dt;
+    const surf = xx => { const g = inp.surface ? inp.surface(xx, y) : null; return g == null ? y : g; };
+    // the slope: a line through the surface over +-12 units about the box's centre (followed in ~0.1 s)
+    let sx = 0, sy = 0, sxx = 0, sxy = 0, n0 = 0;
+    for (let k = -12; k <= 12; k += 2) { const g = inp.surface ? inp.surface(x + k, y) : null; if (g == null) continue; sx += k; sy += g; sxx += k * k; sxy += k * g; n0++; }
+    const slope = n0 >= 3 && n0 * sxx - sx * sx > 0 ? (n0 * sxy - sx * sy) / (n0 * sxx - sx * sx) : 0;
+    const angT = Math.max(0, Math.min(70, Math.atan(slope * side) / d2r)) * d2r;
+    st.ang = st.ang == null || !(dt > 0) ? angT : st.ang + (angT - st.ang) * (1 - Math.exp(-dt / 0.1));
+    const ang = st.ang, tD = [side * Math.cos(ang), Math.sin(ang), 0], nU = [side * Math.sin(ang), -Math.cos(ang), 0];
+    const B = [x, surf(x), 0];
+    const j = JSON.parse(JSON.stringify(base)), add = (id, i, v) => { const a = j[id] = (j[id] || [0, 0, 0]).slice(); a[i] += v; };
+    const W = C.wave, t = st.t, w1 = Math.sin(2 * Math.PI * W.hz[0] * t), w2 = Math.sin(2 * Math.PI * W.hz[1] * t + 1.7), w3 = Math.sin(2 * Math.PI * W.hz[0] * t + 2.4);
+    leanTrunk(add, C.lean[0] + C.lean[1] * ang / d2r);
+    add('spine2', 1, W.sway * w2 * 0.6); add('spine3', 1, W.sway * w2 * 0.4);
+    const b = id => base[id] || [0, 0, 0];
+    const w4 = Math.sin(2 * Math.PI * W.hz[0] * t + Math.PI + 0.6);
+    j.upperarm_R = [C.arms[0] + W.flex * w1, C.arms[1] + W.abd * w2, C.arms[2]]; j.forearm_R = [C.arms[3] + 15 * w3, 0, b('forearm_R')[2]];
+    j.upperarm_L = [C.arms[0] + W.flex * w4, C.arms[1] - W.abd * w2, C.arms[2]]; j.forearm_L = [C.arms[3] - 15 * w1, 0, b('forearm_L')[2]];
+    for (const s2 of ['R', 'L']) j['toes_' + s2] = [0, 0, 0];
+    // the start: from the last pose - the trunk and the pelvis over the box here, the feet below, the arms after them -
+    // in enterT s
+    const kE = st.from ? smooth(st.t / C.enterT) : 1;
+    if (kE < 1) for (const id of CLIMB_TRUNK) { const a = st.from.j[id], bb = j[id] || [0, 0, 0]; j[id] = a.map((v, i) => v + (bb[i] - v) * kE); }
+    const pose = { j, q: {}, yaw, root: [0, 0, 0] };
+    const tpl = R.ground(rig, { j: base, yaw }, x, y, fo), tplR = R.fk(rig, tpl, fo);
+    const bob = W.bob * Math.abs(Math.sin(Math.PI * W.bobHz * t));
+    const aD = ang / d2r;
+    pose.root = [x + side * (C.back[0] + C.back[1] * aD) * S, B[1] - (C.hip[0] + C.hip[1] * aD + bob) * S, tpl.root[2]];
+    // (on a steep slope the seat sat back would be in it: at least `clear` cm off it, along its normal)
+    { const dN = (surf(pose.root[0]) - pose.root[1]) / S * Math.cos(ang); if (dN < C.clear) pose.root = V.madd(pose.root, nU, (C.clear - dN) * S); }
+    if (kE < 1) { const rel = st.from.rel; pose.root = [pose.root[0] + (x + rel[0] - pose.root[0]) * (1 - kE), pose.root[1] + (y + rel[1] - pose.root[1]) * (1 - kE), pose.root[2]]; }
+    let r = R.fk(rig, pose, fo);
+    // the legs: the heels on the slope, the soles toes up against it (the shoe tip's place from the heel's)
+    const depth = (pt, rad) => rad - (surf(pt[0]) - pt[1]) / S * Math.cos(ang);
+    const fl = 26.3;
+    st.feet = st.feet || {};
+    for (const s2 of ['R', 'L']) {
+      const a = C.heels[s2 === C.lead ? 0 : 1], hx = x + tD[0] * a * S, heel = [hx, surf(hx), r.points['tip_' + s2][2]];
+      // (the sole's slope where the foot is: the ground under the heel and 18 cm on - the foot of a slope is flat there)
+      const hx2 = hx + side * 18 * S * Math.cos(ang), aL = Math.atan2(surf(hx2) - heel[1], Math.abs(hx2 - hx)), uL = [side * Math.cos(aL), Math.sin(aL), 0], nL = [side * Math.sin(aL), -Math.cos(aL), 0];
+      const fDir = V.add(V.scale(uL, Math.cos(C.pitch * d2r)), V.scale(nL, Math.sin(C.pitch * d2r)));
+      let T = V.madd(heel, fDir, fl * S);
+      if (kE < 1) { const f = st.from.tip[s2]; T = V.lerp([x + f[0], y + f[1], f[2]], T, kE); T[1] = Math.min(T[1], surf(T[0]) - 0.5 * S); }
+      const lo = { fo, side, pitch: C.pitch - aL / d2r, tplFootR: tplR.by['foot_' + s2].R, into: V.norm([side, -0.6, 0]), out: C.knee, depth };
+      legToTip(rig, r, pose, s2, T, lo);
+      // (the ankle short of the pitch or past it: the heel off its place - the tip moved off or onto the slope by as much)
+      for (let it = 0; it < 3; it++) { const rf = R.fk(rig, pose, fo), hp = rf.points['heel_' + s2], dd = (hp[1] - surf(hp[0])) * Math.cos(aL);
+        if (!(dd > 0.3 * S || (kE >= 1 && dd < -0.3 * S))) break; T = V.madd(T, nL, dd); legToTip(rig, r, pose, s2, T, lo); }   // (down onto it only once the feet are there)
+    }
+    // (the arms from the last pose's)
+    if (kE < 1) {
+      for (const id of SLIDE_IDS) { if (!/^(clavicle|upperarm|forearm|hand)_/.test(id)) continue; const qa = st.from.q[id]; if (!qa) continue;
+        const qb = pose.q[id] || R.clampQuat(rig.by[id], R.paramsToQuat(rig.by[id], j[id] || [0, 0, 0]));
+        pose.q[id] = Q.slerp(qa, qb, kE); }
+    }
+    r = R.fk(rig, pose, fo);
+    // the bat and the bottle out of the slope and off the face
+    const pj = inp.proj || { px: 0, py: 0.4 }, P = v => [v[0] + pj.px * v[2], v[1] - pj.py * v[2]], head = P(r.points.headCentre);
+    const penAt = (c, rad) => { const q = P(c), g = surf(c[0]); return Math.max(rad * S - (g - c[1]) * Math.cos(ang), (11 + rad) * S - Math.hypot(q[0] - head[0], q[1] - head[1])); };
+    for (const k of ['bat', 'bottle']) if (r.props[k]) {
+      const fid = rig.by[rig.desc.props[k].hand].parentId;
+      if (pose.q[fid]) { pose.j[fid] = R.quatToParams(rig.by[fid], pose.q[fid]); delete pose.q[fid]; }
+      propClear(rig, r, pose, null, 0, k, st.prop[k], st.t > dt ? dt : 1, penAt, true);
+    }
+    r = R.fk(rig, pose, fo);
+    st.feet = { R: r.by.shank_R.e.slice(), L: r.by.shank_L.e.slice() };
+    st.params = { ang: ang / d2r, kE };
+    return pose;
+  }
+
   // THE PROPS CLEAR THE GROUND (the roll: the body is placed without them): the least change of the wrist (flexion,
   // deviation) and the forearm's twist (pro- / supination) that keeps the prop out of the ground, turning at most
   // PROP_RATE deg/s (no snapping from side to side); adj { f, d, w } (kept between calls) is the change; pose.j is
-  // changed in place
+  // changed in place. (penAt(centre, radius cm) -> how deep a sphere is in the obstacle, in world units, replaces the
+  // ground (the wall slide's wall); withHand: the fist counts too - the forearm planted on a wall, not the hand)
   const PROP_RATE = 1500;
-  function propClear(rig, r, pose, ground, yNear, k, adj, dt) {
+  function propClear(rig, r, pose, ground, yNear, k, adj, dt, penAt, withHand) {
     const R = RIG(), S = rig.S, pr = rig.desc.props[k], hb = rig.by[pr.hand], fb = rig.by[hb.parentId], ua = r.bones[fb.parentIndex];
     const hp = r.by[pr.hand].p, rs = pr.radii, h0 = (pose.j[pr.hand] || [0, 0, 0]).slice(), f0 = (pose.j[fb.id] || [0, 0, 0]).slice();
+    const pa = penAt || ((c, rad) => { const gy = ground ? ground(c[0], yNear) : yNear; return gy == null ? -Infinity : c[1] + rad * S - gy; });
+    const fist = rig.desc.radii.hand[1];
     const penOf = (f, d, w) => {
       const Rf = Q.mul(ua.R, R.clampQuat(fb, R.paramsToQuat(fb, [f0[0], f0[1], f0[2] + w])));
-      const Rh = Q.mul(Rf, R.clampQuat(hb, R.paramsToQuat(hb, [h0[0] + f, h0[1] + d, h0[2]]))), g = V.madd(hp, Q.rotate(Rh, pr.grip), S), dr = V.norm(Q.rotate(Rh, pr.dir));
+      const Rh = Q.mul(Rf, R.clampQuat(hb, R.paramsToQuat(hb, [h0[0] + f, h0[1] + d, h0[2]]))), g = V.madd(hp, Q.rotate(Rh, pr.grip), S), dr = V.norm(Q.rotate(Rh, pose.grip && pose.grip[k] || pr.dir));
       const a = V.madd(g, dr, -pr.gripAt * S), b = V.madd(a, dr, pr.length * S), m = V.lerp(a, b, 0.5);
       let pen = -Infinity;
-      for (const [c, rad] of [[a, rs[0][1]], [m, 3], [b, rs[rs.length - 1][1]]]) { const gy = ground ? ground(c[0], yNear) : yNear; if (gy != null) pen = Math.max(pen, c[1] + rad * S - gy); }
+      // (an obstacle of its own - a wall and the head - is sampled finer: the head fits between the ends and the middle)
+      const pts = penAt ? [[a, rs[0][1]], [V.lerp(a, b, 0.25), 3], [m, 3], [V.lerp(a, b, 0.75), 3], [b, rs[rs.length - 1][1]]] : [[a, rs[0][1]], [m, 3], [b, rs[rs.length - 1][1]]];
+      for (const [c, rad] of pts) pen = Math.max(pen, pa(c, rad));
+      if (withHand) pen = Math.max(pen, pa(V.madd(hp, Q.rotate(Rh, hb.to), S), fist));
       return pen;
     };
     const want = { f: 0, d: 0, w: 0 };
@@ -1047,10 +1749,16 @@
     if (adj.w) pose.j[fb.id] = [f0[0], f0[1], f0[2] + adj.w];
     return penOf(adj.f, adj.d, adj.w);
   }
+  // a prop kept out of what penAt(c, rad) says is solid (> 0: in it) by the wrist and the forearm, adj { f, d, w } the
+  // change kept between frames (back toward none at PROP_RATE once clear): for a pose made by a generator that does not
+  // know about it - the playground's bat turning back in the fingers -; pose.j is changed in place -> the depth left
+  function propFree(rig, pose, k, adj, dt, penAt, fo) { return propClear(rig, RIG().fk(rig, pose, fo || {}), pose, null, 0, k, adj, dt, penAt, true); }
   function rollStart(rig, st, inp) {
     const R = RIG(), pp = inp.prevPose;
     for (const k in st) delete st[k];
     st.t = 0; st.u = 0; st.done = false; st.pin = {}; st.rel = {}; st.ikP = {}; st.prop = { bat: { f: 0, d: 0, w: 0 }, bottle: { f: 0, d: 0, w: 0 } };
+    // (tEnter, s: the limbs from the last pose into the keys - off a slope's top the stride goes on into the tuck)
+    st.tEnter = inp.tEnter || ROLL.tEnter;
     st.from = {};
     if (pp) for (const id of LIMB) st.from[id] = pp.q && pp.q[id] ? R.quatToParams(rig.by[id], pp.q[id]) : pp.j && pp.j[id] ? pp.j[id].slice() : null;
     st.prevRel = pp && pp.root && inp.prevY != null ? [pp.root[0] - inp.prevX, pp.root[1] - inp.prevY] : null;
@@ -1065,12 +1773,14 @@
     leanTrunk(add, lean);
     for (const id in AIR.curl) add(id, 0, AIR.curl[id] * curl);
     add('neck', 0, (ROLL.neck + 0.6 * lean) * curl); add('head', 0, ROLL.head * curl);
-    const cur = {}, b = id => base[id] || [0, 0, 0], wIn = smooth(t / ROLL.tEnter);
+    const cur = {}, b = id => base[id] || [0, 0, 0], wIn = smooth(t / (st.tEnter || ROLL.tEnter));
     for (const s of ['R', 'L']) {
       cur['thigh_' + s] = [legs[0], b('thigh_' + s)[1], 0]; cur['shank_' + s] = [legs[1], 0, 0]; cur['foot_' + s] = [legs[2], 0, 0];
       cur['upperarm_' + s] = arms[s].slice(0, 3); cur['forearm_' + s] = [arms[s][3], 0, b('forearm_' + s)[2]];
     }
     for (const id of LIMB) { const f = st.from[id]; j[id] = f && wIn < 1 ? mix(f, cur[id], wIn) : cur[id]; }
+    const bu = ROLL.batU, batK = smooth((u - bu[0]) / (bu[1] - bu[0])) * (1 - smooth((u - bu[2]) / (bu[3] - bu[2])));
+    if (batK > 0) add('forearm_R', 2, ROLL.batTurn * batK);
     // (a released foot: from where the IK had it into the keys)
     for (const s of ['R', 'L']) { const rl = st.rel[s]; if (!rl) continue; const w = smooth((t - rl.t0) / ROLL.release);
       for (const id of ['thigh_', 'shank_', 'foot_', 'toes_']) j[id + s] = mix(rl.P[id] || [0, 0, 0], j[id + s] || [0, 0, 0], w); }
@@ -1096,7 +1806,8 @@
     place();
     // (from the air pose: its pelvis over the box fades into this one's in ~0.08 s)
     if (st.prevRel) { st.carry = [st.prevRel[0] - (pose.root[0] - inp.x), st.prevRel[1] - (pose.root[1] - inp.y)]; st.prevRel = null; }
-    if (st.carry) { const e = Math.exp(-t / 0.08); pose.root[0] += st.carry[0] * e; pose.root[1] += Math.min(0, st.carry[1] * e); }
+    // (off a slope's top, in the air, either way - nothing under it to go into -, over the limbs' entry time)
+    if (st.carry) { const e = Math.exp(-t / Math.max(0.08, (st.tEnter || 0) / 2)); pose.root[0] += st.carry[0] * e; pose.root[1] += inp.air ? st.carry[1] * e : Math.min(0, st.carry[1] * e); }
     r = R.fk(rig, pose, fo);
     // THE FEET: pinned while the legs reach them (until the dive), set down again when the soles come round
     const dir = Math.cos(yaw * Math.PI / 180) >= 0 ? 1 : -1, gr = x => { const g = inp.ground ? inp.ground(x, inp.y) : inp.y; return g == null ? inp.y : g; };
@@ -1110,7 +1821,7 @@
       st.pin[s] = { B: [mtp[0], mtp[1] - below(r, 'ball_' + s), mtp[2]], a0: pitchOf(r, s) - pitchOf(tplR, s), t0: t, late: !!late }; };
     for (const s of ['R', 'L']) {
       const sole = Math.max(below(r, 'heel_' + s), below(r, 'ball_' + s), below(r, 'tip_' + s));
-      if (!st.pin[s] && !st.rel[s] && u < ROLL.pinUntil && sole > -1.5 * S) pinAt(s, false);
+      if (!st.pin[s] && !st.rel[s] && u < ROLL.pinUntil && sole > -1.5 * S && !inp.air) pinAt(s, false);
       if (!st.pin[s] && u >= ROLL.repinFrom && sole > -0.5 * S && (!st.rel[s] || t - st.rel[s].t0 > ROLL.release)) { pinAt(s, true); st.rel[s] = null; }
       const sh = rig.by['shank_' + s], reach = (V.len(sh.at) + V.len(sh.to)) * S;
       if (st.pin[s] && ((!st.pin[s].late && u >= ROLL.pinUntil) || (t - st.pin[s].t0 > 0.05 && st.feet && V.len(V.sub(st.feet[s], r.by['thigh_' + s].p)) > ROLL.stretch * reach))) release(s);
@@ -1172,6 +1883,66 @@
   // centre (the head's half length 9.75 + the barrel's radius ~3.3 + a margin) by deviating the wrist further to the
   // ulnar side (the barrel leans back over the shoulder), down to the joint's limit, then by opening the elbow; the least
   // change that clears, so the pose is untouched while it clears anyway [D]. pose.j is changed in place.
+  // THE BAT AIMED AT A SPRINT (the user, 2026-12-14: at speed the bat swung through her legs; it should hang down the
+  // arm): the barrel points down from the fist, forward and a little out to her right (GAIT.batLow.aim: shares of back,
+  // out - beside the thigh, not through it), whatever the arm does; the wrist (flexion, deviation) and the forearm's
+  // twist turn it there (the least angle,
+  // within their ranges, at most batLow.rate deg/s), k (0..1) of the way from the carry's direction
+  function batAim(rig, pose, fo, st, dt, k, dir, proj, groundAt) {
+    const R = RIG(), BL = GAIT.batLow, d2r = Math.PI / 180, pr = rig.desc.props.bat, hb = rig.by.hand_R, fb = rig.by.forearm_R, j = pose.j;
+    const r = R.fk(rig, pose, fo), ua = r.by.upperarm_R, out = Math.sign(r.by.upperarm_R.p[2] - r.by.upperarm_L.p[2]) || 1;
+    // (the direction turns from the carry's to the aim by k; the bat kept BAT_CLEAR + 3 cm off the head's centre)
+    const gd = batGrip(rig, k).bat, T1 = V.norm([-dir * BL.aim[0], 1, out * BL.aim[1]]), bt = r.props.bat;
+    const T = V.norm(V.lerp(V.norm(V.sub(bt.end, bt.start)), T1, k)), hp = r.by.hand_R.p, hc = r.points.headCentre, S = rig.S;
+    const pj = proj || { px: 0, py: 0.4 }, P = v => [v[0] + pj.px * v[2], v[1] - pj.py * v[2], 0];
+    // (how far the bat is in the legs: cm, the deepest of 6 points along it in the thighs' and shanks' capsules)
+    const rad = rig.desc.radii, legs = [];
+    for (const s of ['R', 'L']) legs.push([r.by['thigh_' + s].p, r.by['thigh_' + s].e, rad.thigh[0]], [r.by['shank_' + s].p, r.by['shank_' + s].e, rad.shank[0]]);
+    const legIn = Rh => { const dr = V.norm(Q.rotate(Rh, gd)), a0 = V.madd(V.madd(hp, Q.rotate(Rh, pr.grip), S), dr, -pr.gripAt * S);
+      let m = 0;
+      for (let i = 0; i <= 5; i++) { const u = V.madd(a0, dr, pr.length * S * i / 5);
+        for (const [p0, p1, rr] of legs) { const d = V.sub(p1, p0), t = Math.max(0, Math.min(1, V.dot(V.sub(u, p0), d) / V.dot(d, d))); m = Math.max(m, rr + 3 - V.len(V.sub(u, V.madd(p0, d, t))) / S); } }
+      // (and the barrel's end off the ground in the picture - the projection draws a point behind lower: a soft push from
+      // 12 cm - a third of a leg's -, a hard one from 4)
+      const e = V.madd(a0, dr, pr.length * S), gy = groundAt ? groundAt(e[0]) : null;
+      if (gy != null) { const dz = (P(e)[1] - gy) / S; m = Math.max(m, (dz + 12) / 3, (dz + 4) * 1.5); }
+      return m; };
+    const headGap = Rh => { const dr = V.norm(Q.rotate(Rh, gd)), a = V.madd(V.madd(hp, Q.rotate(Rh, pr.grip), S), dr, -pr.gripAt * S), ab = V.scale(dr, pr.length * S);
+      const t = Math.max(0, Math.min(1, V.dot(V.sub(hc, a), ab) / V.dot(ab, ab))), d3 = V.len(V.sub(hc, V.madd(a, ab, t))) / S;
+      // (and in the picture: the projection's, as the wall slide's)
+      const A = P(a), AB = V.sub(P(V.add(a, ab)), A), H = P(hc), t2 = Math.max(0, Math.min(1, V.dot(V.sub(H, A), AB) / Math.max(1e-12, V.dot(AB, AB))));
+      return Math.min(d3, V.len(V.sub(H, V.madd(A, AB, t2))) / S); };
+    const h0 = (j.hand_R || [0, 0, 0]).slice(), f0 = (j.forearm_R || [0, 0, 0]).slice(), hd = hb.dof, fd = fb.dof;
+    const ref = st.batAim || { f: h0[0], d: h0[1], w: f0[2] }, lim = st.batAim && dt > 0 ? BL.rate * dt : 360;
+    const box = { f: [Math.max(hd.a[2], ref.f - lim), Math.min(hd.a[3], ref.f + lim)], d: [Math.max(hd.b[2], ref.d - lim), Math.min(hd.b[3], ref.d + lim)],
+      w: [Math.max(fd.t[1], ref.w - lim), Math.min(fd.t[2], ref.w + lim)] };
+    const cost = a => { const Rf = Q.mul(ua.R, R.clampQuat(fb, R.paramsToQuat(fb, [f0[0], f0[1], a.w])));
+      const Rh = Q.mul(Rf, R.clampQuat(hb, R.paramsToQuat(hb, [a.f, a.d, h0[2]])));
+      return 1 - V.dot(V.norm(Q.rotate(Rh, gd)), T) + 4e-6 * ((a.f - ref.f) ** 2 + (a.d - ref.d) ** 2 + (a.w - ref.w) ** 2) + Math.max(0, BAT_CLEAR + 3 - headGap(Rh)) / 10 + legIn(Rh) / 4; };
+    let a = Object.assign({}, ref);
+    for (const c in box) a[c] = Math.max(box[c][0], Math.min(box[c][1], a[c]));
+    let c0 = cost(a);
+    // (a coarse look over the reachable box first: the descent alone stays in a valley the legs have moved into)
+    for (let i = 0; i <= 4; i++) for (let m = 0; m <= 4; m++) for (let n = 0; n <= 2; n++) {
+      const b = { f: box.f[0] + (box.f[1] - box.f[0]) * i / 4, w: box.w[0] + (box.w[1] - box.w[0]) * m / 4, d: box.d[0] + (box.d[1] - box.d[0]) * n / 2 }, c2 = cost(b);
+      if (c2 < c0 - 1e-7) { a = b; c0 = c2; } }
+    for (const stp of [24, 12, 6, 3, 1.5]) for (let rep = 0; rep < 4; rep++) { let moved = false;
+      for (const c of ['f', 'd', 'w']) for (const sg of [1, -1]) { const b = Object.assign({}, a); b[c] = Math.max(box[c][0], Math.min(box[c][1], b[c] + sg * stp)); const c2 = cost(b); if (c2 < c0 - 1e-7) { Object.assign(a, b); c0 = c2; moved = true; } }
+      if (!moved) break; }
+    st.batAim = a; st.batAimErr = Math.acos(Math.max(-1, Math.min(1, 1 - c0))) / d2r;
+    // (the answer smoothed over ~0.025 s: neighbouring solutions alternate where a limit - the ground, a leg - is met)
+    const sm = st.batAimS = st.batAimS && dt > 0 ? (() => { const e = 1 - Math.exp(-dt / 0.025), o = {}; for (const c of ['f', 'd', 'w']) o[c] = st.batAimS[c] + (a[c] - st.batAimS[c]) * e; return o; })() : Object.assign({}, a);
+    j.hand_R = [sm.f, sm.d, h0[2]]; j.forearm_R = [f0[0], f0[1], sm.w]; pose.grip = batGrip(rig, k); pose.gripK = k;
+  }
+  // the bat's axis in the hand frame turned k (0..1) of GAIT.batLow.regrip about the palm's normal -> { bat }
+  function batGrip(rig, k) { const d = rig.desc.props.bat.dir, a = GAIT.batLow.regrip * k * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return { bat: [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]] }; }
+  // the grip's next k from cur toward target, the regrip's turn in 0.25 s - back the way it came (the user, 2026-12-14:
+  // not on round a full turn)
+  function gripStep(cur, target, dt) {
+    const stp = Math.max(0, dt) / 0.25;
+    return cur + Math.max(-stp, Math.min(stp, target - cur));
+  }
   const BAT_CLEAR = 14;
   function batClear(rig, pose, fo) {
     const R = RIG(), S = rig.S;
@@ -1322,10 +2093,78 @@
       ok('roll at ' + vms + ' m/s: one turn, on the ground, nothing in it', rs.done && Math.abs(spinMax - 2 * Math.PI) < 0.05 && deep < 2.5 && float < 2 && head > 1 && drift < 1,
         (n * dt).toFixed(2) + ' s, turned ' + (spinMax * 180 / Math.PI).toFixed(0) + ' deg; deepest ' + deep.toFixed(1) + ' cm (props included), highest ' + float.toFixed(1) + ' cm off it; head ' + head.toFixed(1) + ' cm clear; a pinned ball joint moved ' + drift.toFixed(2) + ' cm');
     }
+    // the wall slide, either side: the shoe tips WALL.off from the surface at their heights, the bat arm's wrist
+    // WALL.offArm, nothing of the body or the props in the wall, the centre of mass the standing one's (within 1 cm)
+    for (const side of [1, -1]) {
+      const st = {}, x = 0, y = 0, edge = x + side * 9, yaw = side > 0 ? 0 : -180, base = R.POSES.stand;
+      const pose = wall(rig, st, { x, y, side, edge, dt: 1 / 60, yaw, cheat: fo.cheat, base }), r = R.fk(rig, pose, fo);
+      const tc = R.fk(rig, R.ground(rig, { j: base, yaw }, x, y, fo), fo).com, gap = p => (edge - p[0]) * side / S;
+      const tips = ['R', 'L'].map(s => r.points['tip_' + s]).sort((a, b) => a[1] - b[1]);
+      let feet = 0;
+      tips.forEach((m, i) => { feet = Math.max(feet, Math.abs(gap(m) - WALL.off), Math.abs(-m[1] / S - WALL.feet[i])); });
+      const wrist = Math.abs(gap(r.by['forearm_' + st.arm].e) - WALL.offArm);
+      let pen = -Infinity, penP = -Infinity;
+      for (const [c, rad, nm] of bodySpheres(rig, r, true)) { const v = rad - gap(c); if (/^(bat|bottle)/.test(nm)) penP = Math.max(penP, v); else pen = Math.max(pen, v); }
+      const com = V.len(V.sub(r.com, tc)) / S;
+      ok('wall slide, the wall on the ' + (side > 0 ? 'right' : 'left') + ': feet and hand on it, nothing in it', feet < 1 && wrist < 1 && pen < 1 && penP < 1 && com < 1,
+        'shoe tips ' + feet.toFixed(2) + ' cm off their places, wrist ' + wrist.toFixed(2) + ' cm; deepest in the wall: body ' + pen.toFixed(1) + ' cm, props ' + penP.toFixed(1) + ' cm; centre of mass ' + com.toFixed(2) + ' cm off');
+    }
+    // the climb (60 Hz, 3 s up a straight slope at 0.6 m/s, either way, 45 and 65 deg, and at 3 m/s; after the first
+    // second): the planted shoe tips and the bat's knob on their places (within 1 cm), the right elbow behind the fist
+    // (down the slope: the dagger's stab), nothing of the body or the props more than 2.5 cm in
+    // the slope (perpendicular), no limb jumping (the second difference of the hands, the feet, the head and the
+    // pelvis, against the box, under 35 cm a frame)
+    for (const [a, side, vms] of [[45, 1, 0.6], [65, 1, 0.6], [65, -1, 0.6], [60, 1, 3], [60, -1, 3]]) {
+      const st = {}, dt = 1 / 60, ta = Math.tan(a * Math.PI / 180), ca = Math.cos(a * Math.PI / 180), base = R.POSES.stand, yaw = side > 0 ? 0 : -180;
+      const surf = xx => -side * xx * ta, surface = xx => surf(xx), nU = [-side * Math.sin(a * Math.PI / 180), -ca, 0];
+      let x = 0, tips = 0, knob = 0, elb = Infinity, pen = -Infinity, penP = -Infinity, d2 = 0, prev = [];
+      climbStart(rig, st, {});
+      for (let i = 0; i < 180; i++) {
+        x += side * vms * 100 * S * ca * dt;
+        const y = side > 0 ? surf(x + 9) : surf(x - 9);
+        const pose = climb(rig, st, { x, y, side, surface, dt, yaw, cheat: fo.cheat, base }), r = R.fk(rig, pose, fo);
+        const NM = ['hand_R', 'hand_L', 'foot_R', 'foot_L', 'head', 'pelvis'], rel = NM.map(id => [(r.by[id].e[0] - x) / S, (r.by[id].e[1] - y) / S]);
+        prev.push(rel); if (prev.length > 3) prev.shift();
+        if (i < 60) continue;
+        rel.forEach((q, k) => { d2 = Math.max(d2, Math.hypot(q[0] - 2 * prev[1][k][0] + prev[0][k][0], q[1] - 2 * prev[1][k][1] + prev[0][k][1])); });
+        for (const s of ['R', 'L']) {
+          const F = st.limbs['foot_' + s];
+          if (!F.mv) tips = Math.max(tips, V.len(V.sub(r.points['tip_' + s], V.madd(F.pos, nU, CLIMB.offFoot * S))) / S);
+        }
+        // (the bat's knob in the slope; the elbow's place along the slope against the fist's: + behind it)
+        const H = st.limbs.hand_R, tU = [side * ca, -Math.sin(a * Math.PI / 180), 0];
+        if (!H.mv) knob = Math.max(knob, V.len(V.sub(r.props.bat.start, V.madd(H.pos, nU, -CLIMB.stab.dig * S))) / S);
+        elb = Math.min(elb, V.dot(V.sub(r.by.forearm_R.e, r.by.upperarm_R.e), tU) / S);
+        for (const [c, rad, nm] of bodySpheres(rig, r, true)) { if (nm === 'bat0') continue; const v = rad - (surf(c[0]) - c[1]) / S * ca; if (/^(bat|bottle)/.test(nm)) penP = Math.max(penP, v); else pen = Math.max(pen, v); }
+      }
+      ok('climb, ' + a + ' deg ' + (side > 0 ? 'up to the right' : 'up to the left') + ' at ' + vms + ' m/s: on its places, nothing in the slope, smooth', tips < 1 && knob < 1 && elb > 0 && pen < 2.5 && penP < 2.5 && d2 < 35,
+        'shoe tips ' + tips.toFixed(2) + ' cm off, the bat\'s knob ' + knob.toFixed(2) + ' cm, the elbow behind the fist by at least ' + elb.toFixed(1) + ' cm; deepest: body ' + pen.toFixed(1) + ' cm, props ' + penP.toFixed(1) + ' cm; largest jump ' + d2.toFixed(1) + ' cm');
+    }
+    // the slide down a straight slope (60 Hz, 2 s at 4 m/s along it, 45 and 60 deg, either way; after 0.5 s): both heels
+    // on the slope (within 2 cm, perpendicular), nothing of the body or the props more than 2.5 cm in it, no limb jumping
+    for (const [a, side] of [[45, 1], [45, -1], [60, 1], [60, -1]]) {
+      const st = {}, dt = 1 / 60, ta = Math.tan(a * Math.PI / 180), ca = Math.cos(a * Math.PI / 180), base = R.POSES.stand, yaw = side > 0 ? 0 : -180;
+      const surf = xx => side * xx * ta, surface = xx => surf(xx);
+      let x = 0, heel = 0, pen = -Infinity, penN = '', d2 = 0, prev = [];
+      slideStart(rig, st, {});
+      for (let i = 0; i < 120; i++) {
+        x += side * 4 * 100 * S * ca * dt;
+        const y = surf(x - side * 9);
+        const pose = slide(rig, st, { x, y, side, surface, dt, yaw, cheat: fo.cheat, base }), r = R.fk(rig, pose, fo);
+        const NM = ['hand_R', 'hand_L', 'foot_R', 'foot_L', 'head', 'pelvis'], rel = NM.map(id => [(r.by[id].e[0] - x) / S, (r.by[id].e[1] - y) / S]);
+        prev.push(rel); if (prev.length > 3) prev.shift();
+        if (i < 30) continue;
+        rel.forEach((q, k) => { d2 = Math.max(d2, Math.hypot(q[0] - 2 * prev[1][k][0] + prev[0][k][0], q[1] - 2 * prev[1][k][1] + prev[0][k][1])); });
+        for (const s2 of ['R', 'L']) { const hp = r.points['heel_' + s2]; heel = Math.max(heel, Math.abs((surf(hp[0]) - hp[1]) / S * ca)); }
+        for (const [c, rad, nm] of bodySpheres(rig, r, true)) { const v = rad - (surf(c[0]) - c[1]) / S * ca; if (v > pen) { pen = v; penN = nm; } }
+      }
+      ok('slide, ' + a + ' deg down to the ' + (side > 0 ? 'right' : 'left') + ' at 4 m/s: on the heels, nothing in the slope, smooth', heel < 2 && pen < 2.5 && d2 < 35,
+        'heels ' + heel.toFixed(2) + ' cm off the slope; deepest ' + pen.toFixed(1) + ' cm (' + penN + '); largest jump ' + d2.toFixed(1) + ' cm');
+    }
     return res;
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.motion = { IDLE, BRAKE, brakeAt, AIR, LAND, ROLL, air, airStart, airDouble, predictLanding, landing, landAt, roll, rollStart, groundPen, bodySpheres, idle, weight, GAIT, gaitParams, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
+  Rock.actor.motion = { batGrip, gripStep, propFree, SLIDE, slide, slideStart, IDLE, BRAKE, brakeAt, AIR, LAND, ROLL, air, airStart, airDouble, predictLanding, landing, landAt, roll, rollStart, groundPen, bodySpheres, WALL, wall, CLIMB, climb, climbStart, idle, weight, GAIT, gaitParams, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
   (Rock.modules = Rock.modules || {}).actorMotion = actorMotionModule;
 })(globalThis.Rock = globalThis.Rock || {});

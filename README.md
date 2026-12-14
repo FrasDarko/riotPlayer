@@ -13,13 +13,31 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 - `index.html` - **test course**. Run and jump over obstacles; draw new ones with the mouse.
   - ← → / A D run, hold Shift to walk, ↑ / W / Z / Space jump (hold for higher; again in the air: a double jump with a
     salto), R back to the start. A big drop landed while running (a double jump, by default) ends in a roll over the
-    shoulder.
+    shoulder. Falling beside a wall while pressing toward it is a wall slide (the feet and a forearm on the wall); jump
+    from it to push off away from it (press toward the wall again to come back to it). Ground of 40-70 degrees is
+    climbed up (not down): from the step onto the slope she leans into it and walks up it in long steps as in crampons
+    on ice (front pointing: the soles level, the shoe tips kicked into the slope, the legs long), the bat's knob stabbed
+    into it as a dagger held blade down only to steady her (the bat held by the handle, as a batter holds it), the left
+    hand keeping the bottle; once her hands reach the top she goes on over it on her feet. A jump leaves it. Going down
+    ground of 35 degrees or more the inertia carries her and keeps her horizontal speed: fast enough over its top that
+    the ground falls away under her (her flight would part from it by 12 cm or more), she leaves it and tucks into a
+    roll at once, rolling on down while she is still fast along it (6.8 m/s, a slider); slower she slides on her heels
+    with the arms out for balance. Running off a ledge the stride goes on into the air. At a sprint the bat arm swings
+    about a lower, more stretched middle. Falling below where she left the ground she holds the arms up to steady
+    herself (the bat standing up in front of her), until just before the landing. A salto that would not be round
+    before a contact hurries; one cut by the ground anyway turns on round into the next pose. The default course has a
+    climbing section after the stairs (45, 60 and 68 degree slopes with ledges, a drop on the far side) and a round
+    hill. The test level has every feature in a row: steps, pebbly ground, a gap, a ledge, a ramp to a 2.4 m drop, a
+    wall-jump chimney (a hanging block and a 10 m tower: wall jumps between them up, a 10 m drop off the far side), a
+    platform reached with a double jump, the steep ground with a 50 degree slope down its far side, a big hill (8 m)
+    with a sharp top edge, stairs down from a block and a pit.
   - Tools (1-5): Rectangle (drag), Polygon (click the corners; click the first, double-click or Enter to close),
     Freehand (draw an outline), Erase (click an obstacle), Place player (click).
-  - Undo (Ctrl+Z), the default course, a flat floor, export / import JSON. The course is kept in the browser.
+  - Undo (Ctrl+Z), the default course, the test level, a flat floor, export / import JSON. The course is kept in the browser.
   - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause.
   - Physics: every movement parameter as a slider (speeds, accelerations, gravity, jump, release cut, double jump, fall
-    speed, step-up, coyote time, jump buffer, the drop a roll starts from) with the resulting jump heights and landing
+    speed, step-up, coyote time, jump buffer, the drop a roll starts from, wall slide speed, wall jump out / up, the
+    input lock after a wall jump, climbing speed, the climbable angles) with the resulting jump heights and landing
     drops; kept in the browser.
 - `tools/rig.html` - **rig tool**: poses, idle, walk / run at any speed, accelerate / brake, turns, the style level,
   joint editor, self tests.
@@ -37,4 +55,5 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 
 ## Next
 
-Phase 3 (jumps) is in; open items and phase 4 (acrobatics: wall slide, wall jump) in `docs/animation/PLAN.md`.
+Phase 4 has the wall slide, the wall jump and climbing steep ground; open items and the cartwheel in
+`docs/animation/PLAN.md`.
