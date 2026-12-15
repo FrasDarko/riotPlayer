@@ -5,9 +5,10 @@
  *   the fall:   h(t) = H' · F((t - Tu) / Tf')       Tu <= t <= Tu + Tf' (F: 1 -> 0; back to the take-off's height)
  *   below it:   the physics' gravity, from the curve's last speed, up to the fall speed's cap
  *
- * U and F are cubic Beziers in the unit square (curve.js). The default is the ballistic parabola - U(u) = 1 - (1-u)^2,
+ * U and F are cubic Beziers in the unit square (curve.js). The parabola preset is the ballistic one - U(u) = 1 - (1-u)^2,
  * F(u) = 1 - u^2, a Bezier exactly: U's handles (1/3, 2/3), (2/3, 1) - the same jump as constant gravity
- * g = 2 H / Tu^2 with the take-off speed 2 H / Tu.
+ * g = 2 H / Tu^2 with the take-off speed 2 H / Tu. The default (the user, 2026-12-15): the Snappy rise and the Hang
+ * fall.
  *
  * RELEASED EARLY (a lower jump): the rest of the rise is shrunk - from the moment of the release its time by c and its
  * height by c^2 (c: the physics' `cut`, "Release keeps"), so the speed drops to c of what it was and the apex comes
@@ -25,9 +26,10 @@
     snap: { label: 'Snappy', title: 'fast off the ground, a short top, a hard fall', fn: f => (f ? [0.3, 1, 0.55, 0.15] : [0.08, 0.7, 0.45, 1]) },
     linear: { label: 'Linear', title: 'constant speed up and down', fn: f => (f ? [1 / 3, 2 / 3, 2 / 3, 1 / 3] : [1 / 3, 1 / 3, 2 / 3, 2 / 3]) } };
   // (the old physics: take-off 720 / 640 u/s under 2200 u/s^2 - 4.71 m in 0.33 s, the double jump 3.72 m in 0.29 s)
+  // (the shapes: the user's, 2026-12-15 - the Snappy rise and the Hang fall)
   const DEFAULTS = () => ({
-    jump: { h: 4.71, tu: 0.33, tf: 0.33, a: PARA(false), d: PARA(true) },
-    double: { h: 3.72, tu: 0.29, tf: 0.29, a: PARA(false), d: PARA(true) } });
+    jump: { h: 4.71, tu: 0.33, tf: 0.33, a: PRESETS.snap.fn(false), d: PRESETS.hang.fn(true) },
+    double: { h: 3.72, tu: 0.29, tf: 0.29, a: PRESETS.snap.fn(false), d: PRESETS.hang.fn(true) } });
 
   let prof = DEFAULTS();
   try { const sv = JSON.parse(localStorage.getItem(STORE)); if (sv) for (const k of ['jump', 'double']) Object.assign(prof[k], sv[k] || {}); } catch (e) { /* none */ }

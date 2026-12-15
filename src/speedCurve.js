@@ -9,7 +9,8 @@
  * (Furusawa, Hill & Parkinson 1927; the model used for sprint acceleration since): v = V (1 - e^(-t/tau)), here
  * normalized to reach V at Ta: A(u) = (1 - e^(-k u)) / (1 - e^(-k)), k = Ta / tau the sharpness (k -> 0: a straight
  * line, a constant acceleration). The stop mirrors it: D(u) = (e^(-k u) - e^(-k)) / (1 - e^(-k)) - the hardest
- * braking at once, easing into the stand.
+ * braking at once, easing into the stand. (The walk's default; the run's is the user's own, 2026-12-15: an S-shaped
+ * speed-up, and the stop's braking eased in.)
  *
  * The physics keeps no clock: a change of input mid-way (let go while speeding up, a turn-around, walk -> run) goes
  * on from where the current speed lies on the curve - u = A^-1(v / V), then v = V A(u + dt / Ta) - so the curve holds
@@ -31,7 +32,8 @@
     exp8: { label: 'Exp 8', title: 'exponential, k = 8: very abrupt', fn: f => expCurve(8, f) },
     smooth: { label: 'S', title: 'slow - fast - slow', fn: f => (f ? [0.42, 1, 0.58, 0] : [0.42, 0, 0.58, 1]) } };
   const DEFAULTS = () => ({
-    run: { ta: 0.2, td: 0.14, a: expCurve(3, false), d: expCurve(3, true) },
+    // (the run: the user's, 2026-12-15 - a speed-up slow, fast, slow over 0.24 s; the stop's start eased)
+    run: { ta: 0.24, td: 0.14, a: [0.42, 0, 0.424, 1], d: [0.485, 0.074, 2 / 3, 0.052] },
     walk: { ta: 0.15, td: 0.1, a: expCurve(3, false), d: expCurve(3, true) } });
 
   let prof = DEFAULTS();

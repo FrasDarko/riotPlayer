@@ -258,8 +258,9 @@
     }
     // (pose.spin: the whole body turned about its own lateral axis, radians, + = backward - a salto; pose.tilt: then
     // about the direction she faces, radians, + = the right side down - a roll over one shoulder; the root is placed by
-    // the caller so that the centre of mass stays on its path)
-    const Rw = Q.mul(Q.mul(Q.mul(QW, Q.rotY(yaw * D2R)), pose.tilt ? Q.rotX(pose.tilt) : Q.id()), pose.spin ? Q.rotZ(pose.spin) : Q.id()), root = pose.root || [0, 0, 0];
+    // the caller so that the centre of mass stays on its path; pose.wspin: about the viewer's axis, before the yaw - a
+    // salto in the picture's plane while the yaw turns about the body's own long axis, a twist: + = as spin at yaw 0)
+    const Rw = Q.mul(Q.mul(Q.mul(Q.mul(QW, pose.wspin ? Q.rotZ(pose.wspin) : Q.id()), Q.rotY(yaw * D2R)), pose.tilt ? Q.rotX(pose.tilt) : Q.id()), pose.spin ? Q.rotZ(pose.spin) : Q.id()), root = pose.root || [0, 0, 0];
     const out = new Array(n), by = {};
     for (const b of rig.bones) {
       let R, p;

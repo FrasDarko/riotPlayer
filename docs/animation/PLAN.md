@@ -129,6 +129,14 @@ Automated checks to build alongside:
 - the bat and limbs outside the torso silhouette at key poses;
 - run over all presets and seeds.
 
+## To do (the user's notes, not worked on yet)
+
+- 2026-12-15: she got stuck and does not climb on - a flat-topped hill (the far side steep), standing on its far top
+  edge in the climb at 0.0 m/s (the user's screenshot, 1/10x; the speed curve V 9.6, 30 obstacles).
+- 2026-12-15: the climb with the bat's pull (the knob stabbed into a steep slope, `stabOn`) is much worse than it was.
+  (Seen in the run into a slope, `up`, 1/4: at 60 deg the left hand jumps 12 cm in a frame, 8-11 000 m/s^2; compare
+  with e61865a.)
+
 ## Open decisions (ask the user; evidence in the report, "Decisions still open")
 
 1. **Facing change.** True 3D turn, mirroring, or mirroring with a hand pass. No study exists; settle it with an A/B playtest.
@@ -454,3 +462,172 @@ faster than 1).
 - Measured: planted tips <= 1.3 cm on long 45-68 deg slopes at 0.5-3 m/s, the default course 0.8 / 1.5 / 2.9 cm (45 /
   60 / 68 deg); the knob <= 0.9 cm. Self test 52/53 (the old gait sole at 3.5 m/s).
 - Open: at a ledge too high for one step she takes it with both feet up for ~0.1 s.
+
+**2026-12-15: the climbing speed 2 m/s by default.** The user: the climb is good; the average climbing speed 2 m/s by
+default (`PL.climb` 50; the saved settings v4 - older ones kept but the climb's).
+- At 2 m/s a climb left the slope at a ledge's start and reached the next pitch 0.25 s later: the gait ran up to the
+  run speed (9 m/s) in that metre, the next slope cut it at once, and the gait's landing foot, out of reach, was pushed
+  back 85 cm and the pelvis dropped 1.4 m over 4 frames (1/4 rate: 55 000 m/s^2). Now the physics' climb goes on
+  over a ledge when a climbable pitch starts within `BRIDGE` (60 u, 2.4 m) ahead, pressing on (`climbOf`): the ledge
+  is crossed at the climbing speed, the climb's feet alone (its `top`), the hands back at the next pitch.
+- Measured (largest joint acceleration, m/s^2, 1x / 1/4): the Test level run into the climb 1 560 / 4 900 (was 1 960 /
+  55 800), one climb from 0.6 to 7.1 s; the default course 1 590 / 3 850 (was 2 640 / 8 350, the gait between the
+  pitches); the walk into it 1/4 7 450 (its entry). The 1/4 maximum is now the run-in gait just before the
+  slope's foot (9-14 000 at 0.57 s, the same at 1 m/s) - open.
+
+**2026-12-15, later: walk <-> climb, the run into a slope; the movement defaults.** The user: the speed and jump curves
+as set in the browser are the defaults (the run's speed-up over 0.24 s, slow - fast - slow, its stop eased in; the jumps'
+Snappy rise and Hang fall); the cartwheel without the hands first (the bat's support later, for slow movement); the
+climb from a run gets a new animation next, so only the transitions between walking and climbing now.
+- The run into a slope: the physics cut the speed across from 9.6 to 4.4 m/s in one step (the slope's cosine and the
+  rhythm's share at once) - now both come in smoothly (`CLIMB_IN`, `p.ccs`). 1/4: the run-in gait 9-14 000 -> 3 400 m/s^2.
+- The gait's push-off: a foot left behind past half its stance (walking on over a slope's top) turned up 16 -> 37 deg in
+  one frame - now brought in over the tenth before. The walking climb through the top, 1/4: 7 500 -> 3 300.
+- Every start from standing: the foot behind lifted off from the gait's own toe-off pose, 19-24 cm from where it
+  stood - now from its drawn angles (`gaitStart` `stand`). The ankle moves 1 cm in the first frame; the knee still 7 cm
+  (the swing lifts the foot at once) - open. (The harness skipped the first 0.5 s, so this was never measured.)
+- On a ledge between pitches, letting go: climb -> gait -> idle in 0.06 s, the foot jumped 26 cm (the gait's legs still
+  blended from the climb's when the idle took its feet) - now the idle takes the drawn ankles; the restart's foot 24 cm
+  (`gaitStart` `stand`). 1/4: 17 700 -> 5 100 m/s^2.
+- Open: off a slope's top, the slide, the roll and the air at 1/4
+  (17-20 000: their starts do not blend from the last pose - the slide's knee, the roll's trunk); at 1/10 every gait
+  step shows ~10 000 (the frame rate's own: a kink shows 2.5x larger than at 1/4).
+- The ledge bridge (`BRIDGE`) is a special case: it avoids the gait on a short ledge rather than fixing it.
+
+**2026-12-15, later still: the front aerial (key C).** The user: a cartwheel without the hands first (the bat's support
+later, for slow movement); then, seeing it: not that - the arms bent in, no quarter turn of the body, a walkover with
+the legs straight and no hands ("premet"); C stays the trigger for testing, the wall jump will use it.
+- `CART`, `cartStart`, `cartwheel` (the first try's names): a ballistic hop (`cartH` 1.8 m, at least `cartV` 3 m/s); in
+  the profile the body turns forward once (pose.spin), planned on the predicted landing to be round at it; the foot
+  ahead pushes off, the one behind kicks up, the legs split ~120 deg (PRA12: 145 / 116), the back arched, the arms in.
+  It ends at the kick foot's landing, upright, the kick leg under her, the other at a running knee drive; the gait
+  starts as from a jump - the kick foot half way through its stance, the other leg's swing going on from its knee
+  drive (`gaitStart` `foot`, `swingU`; `gait` `f.u0`). From standing (`cartV`) the same, then the idle.
+- The way there (each measured at 1/4 and 1/10): the first try (a cartwheel, a quarter turn toward the viewer and back)
+  snapped at its start - the pelvis, the hands not blended: 20 000 -> 4 100 m/s^2. The walkout through to the lead foot
+  (the kick foot pinned, the body down onto the lead foot) could not hand over: the gait put the lead foot elsewhere (it
+  slid 30 cm, or the legs jumped 37 cm unblended). Landing at 340 deg, the rest of the turn on top of the gait, turned
+  the body about the pelvis: the planted foot moved 45 cm. The pelvis blended into the gait carried the legs (34 cm);
+  the take-off's pelvis lean at the landing turned the legs back (the kick foot 47 cm behind the hips) - the hips now
+  flex by as much. The drawn box is a physics step behind: the landing waits for it.
+- Measured (largest joint acceleration, m/s^2): from a run 1x 1 190 (inside the aerial; none at the landing), 1/4 4 100
+  at the take-off and 8 950 at the landing (the bat hand), 1/10 ~11 500 at the take-off and 24-32 000 at the landing
+  (the run's own start from standing: 31 000); from standing 1/4 3 900 at the take-off, 7 900 at the landing (the head:
+  the gait at 3 m/s leans, the standing take-off did not). Self test 52/53 (the old gait sole at 3.5 m/s).
+- Open: the landing at 1/10 and the bat hand at 1/4; the head landing from standing; the bat's fist support for slow
+  movement (the user: later); the wall jump into it (done: below).
+
+**2026-12-15, the wall jump's aerial.** The user: after the aerial she often skated on instead of running or walking;
+the aerial on the wall jump; the wall jump to push her off far enough not to reach the same wall in that flight (no
+climbing a wall by jumping on it again and again).
+- The skating: the aerial waited for the ground under the box's middle - on rough ground not where she stands - up to
+  0.15 s on the ground. It ends now when the drawn box is down too, or 12 ms on the ground (1 frame at 1x, 3 at 1/4 on
+  the test level; the run, the walk, a release in the air all hand over).
+- The wall jump: the physics sets `p.cartNew` (away from the wall), the aerial instead of the air's take-off. It ends
+  in the air by `tMax` (0.6 s) into the fall, or on the kick foot. (A ban on the same wall in that flight - the press
+  toward it ignored - was removed the same day: the user, the mechanics will handle it; below.)
+- Landing in place off it (no speed): the knee-drive leg was set on the ground at once (22 000 m/s^2 at 1/4) - it steps
+  down now; the pelvis from the aerial's height dropped 10 cm in a frame - carried, and the kick foot lands flat (it
+  landed on its toes, the idle stood it flat); pressing on at once, the gait started in the middle of the turn (yaw
+  -90) and the swing foot jumped 37 cm - the gait takes the feet as drawn and the swing starts where the foot is
+  (`f.loW`); the hand-over blend into the idle goes on into the gait (dropped, the arms jumped: 34 000).
+- Measured (m/s^2): the wall jump at 1/4 - landing and letting go 22 400 -> 7 000, landing and running back 34 000 ->
+  11 500 (the gait's first step, as any start from standing: 12-17 000); at 1/10 letting go 43 000 -> 23 500. 1x all
+  under 1 300 (the wall jump's air take-off 3 800). Self test 52/53 (the old gait sole at 3.5 m/s).
+- Open: every landing stops the fall in a frame - the game's gravity is 9x the real one, the drawn fall at the contact
+  ~10 m/s, the absorption made for the equivalent real drop (a few cm): the aerial's landing into the run at 1/10
+  32 000 -> 59 000 with the flat foot (it fell to the contact instead of stopping on its toes 2 frames before), a plain
+  running jump's landing 258 000. Running into a wall on the ground stops her in a frame (17 000 at 1/4) and, pressing
+  on, flaps between the idle and the gait. The gait's first contact after a start from standing lands 8-16 cm from
+  where the swing brought the foot.
+
+**2026-12-15, the back aerial off the wall.** The user: the push off the wall to make an aerial backward, turning the
+other way to maybe catch the other wall; no explicit ban on the same wall - the mechanics will handle it.
+- The ban (`p.wjBan`) removed. The wall jump: `p.cartNew` `back` - from the wall she faces, the turn backward, a half
+  twist at its top (30-70 % of the turn, upside down) to face the way she flies. The turn in the picture's plane: a
+  new pose field, `pose.wspin` (rig.js: before the yaw, so the yaw twists her about her long axis); the yaw is the
+  aerial's own, `ACT.yaw` follows it. With the twist at the top the legs come round as the front aerial's (the leg
+  behind lands first), so the same legs and the same landing.
+- A wall across: when the box would reach it (`wallAhead`, ballistic) the turn is done by then; sooner than `tFlip`
+  (0.4 s - a chimney, 0.2 s) the plain wall jump: mid-turn, head first, she reached the wall and the turn unwound.
+- Found on the way: over a chimney's tops the predicted landing jumped 0.25 <-> 0.65 s frame to frame (168 000 m/s^2
+  at 1/4) - filtered; the turn done just before a landing handed over to the air 0.04 s before it (83 000) - the air
+  only with the landing 0.24 s away; the landing legs gated on the turn's plan came in at once (65 000) - ungated.
+- Measured (m/s^2): off the tower at 1/4 6 300 (letting go), at 1/10 30 700 / 33 500 (the landing, as the others); the
+  chimney at 1/4 18 000 (the landing off the top), the wall catches 10 000; the run's aerial 1/4 5 200 (was 10 300),
+  1/10 29 000 (was 59 000); 1x all under 1 700. Self test 52/53 (the old gait sole at 3.5 m/s).
+- Open: a double jump during the aerial (the box's speed turns over at once, the aerial goes on: 49 000 at 1/4); a
+  wall caught mid-turn when the box was slowed in the air (the prediction is ballistic) unwinds the turn.
+
+**2026-12-15, the aerial into the wall slide.** The user: jumping in a chimney, landing out of the aerial into the wall
+slide a leg goes through the wall - the animation must adapt to the wall procedurally.
+- The wall slide's own entry (`WALL.enter` 0.15 s): the shoe tips from where the last pose had them to their places on
+  the wall, on its open side all the way; pitch, toes and the knee's plane blended in; the pelvis's angles and the
+  root's place relative to the box too; a turn left over goes on to upright inside the slide.
+- The aerial sees the wall ahead (`inp.wall`): as it nears (0.16 s) the feet go to their wall-slide places, by the same
+  IK, the foot turned toward the slide's pitch in the picture's plane; and a tip past any wall - the one she leaves
+  too - is held on it. All of it eases out (a wall's top passed: the weight fell 0.13 -> 0 in a frame).
+- Found on the way: the knee's direction for the IK's pole turned at random for a straight leg (now the thigh's own bend
+  side); the foot's pitch searched by 2 deg (now 0.1); the pitch seen from the side is no measure for a foot pointing
+  at the viewer (mid-twist: the knee 12 cm in a frame); the landing foot's flattening pointed the foot down a
+  platform's edge and its secant stepped 110 deg past the ankle's range; the gait took the run's pelvis at once
+  (19 deg - the head 30 cm in a frame; now 0.2 s from the drawn pose's); the air took the pelvis at once off a wall
+  (6 deg); a hand-over blend added the turn's lead twice in its first frame.
+- Measured (m/s^2): no leg in a wall any more (only hands: the planted hand and the free one beside a wall). The aerial
+  across into the slide (two walls 130 u apart): 1/4 7 400 (was 63 800), 1/10 24 800 (the landing to the idle), the
+  slide's entry 1/10 11 600 (was 53 000). The chimney: 1/4 13 600 (the first jump's take-off from standing), the
+  catches 2 300 (were 10 800); 1/10 51 000 (the landing off the top into the run, was 112 000), the catches 14 000
+  (were 66 000), the aerial 43 000 (was 83 000). Self test 52/53 (the old gait sole at 3.5 m/s).
+- Open: the hands in the walls (the planted hand, the free one in the air beside a wall); the running jump's landing on
+  flat ground - the gait takes over a frame before the box is down and its planted foot slides up to 75 cm in 0.02 s
+  (1/4 28 000, 1/10 224 000 m/s^2; old, not from this change); the take-off from standing (1/4 13 000-20 000).
+
+**2026-12-15, walk <-> climb without the special cases.** The user: only climbing from walking and walking from
+climbing; every special slow-down near slopes out, only the hand-over between the two smooth; going into the half
+squat on a slope the legs go on until they are in it and the trunk waits - not the trunk lowered toward the folding
+legs.
+- Out: `climbDecel`, `CLIMB_IN` / `p.ccs`, the ledge bridge `BRIDGE`; the climb no longer waits for the slope at the
+  feet (`climbAtFeet`, unused now): it starts the frame the physics climbs (the physics climbed first, slower, and the
+  gait's foot before a 68 deg slope was pulled back 24 cm). The speed across: the rhythm's times the slope's cosine, its
+  mean eased to the set one at the ground's acceleration both ways.
+- The entry (`slope`): the pelvis waits (`waitT`, `waitK`) where it was ahead or higher than the slope's own place,
+  lowered only while a swing near its end cannot reach its hold (`waitDrop`); the soft maximum's own excess at the
+  entry carried away; the feet's toes, the drawn ankle's offset, the soft reach and the swing leg's soft joint limits
+  all over the entry (kE); the swing's ground lift plain at its start.
+- The exit (`animate`, `gaitStart` `planted`): the gait from the climb's own feet - the standing one (or one done with
+  its swing) stands on, at the point of its stance its place under the hip gives; the other swings on.
+- The gait's swing floor (both found on the ledge between two pitches): `envelopeAt` continuous at its window's ends;
+  `clearSwing` looks for the best toes-up angle instead of the limit (the floor over the angle is one hump).
+- Measured (the Test level's climbing section walked, `px` 1470, 10 s: 3 entries, 3 exits; largest joint acceleration,
+  m/s^2): the last commit 1/10 83 000; now 1/10 12 200 (the bat's stab mid-climb), every entry and exit under the flat
+  walk's own step (11 800); 1/4 3 100 (5 300 before the last four fixes, 4 300 with the bridge). The run into a
+  slope (`up`) 1/4 7 800 (was 4 900 with the slow-downs, 12 600 without them before these fixes). Regressions at 1/4:
+  run 7 400, walk 2 300, cartwheel 4 800, the gap 7 400, the chimney 16-17 000 (its last stop, gait / idle flapping -
+  11-16 000 on the old code too). Self test 52/53 (the old gait sole at 3.5 m/s).
+- Open: turning back down a slope while climbing (the slide's start: 1/4 60 000, 1/10 306 000 - on the last commit
+  78 000, climb -> gait -> idle flapping); off a slope's top with both feet in mid-swing the gait still starts from
+  the standing feet (the front ankle back 29 cm over 0.1 s, low acceleration); while the pelvis waits the head drops
+  ~8 cm with the trunk's lean (it comes in over the entry); the run into a slope - its own animation next.
+
+**2026-12-15, walk <-> climb as one rhythm.** The user: into the climb and out of it the animation did several
+meaningless frames; it should go smoothly from the walk into the climb and back, not as if fighting for balance.
+- By the slope's angle under the body (kA, 8-30 deg) the climb is the walk's or its own: the cycle (the gait's own,
+  `gaitCycle`, at the speed along the path, blended with the climb rhythm's), the push, the bob, the swing's lift, the
+  soft reach, the touchdown and the arms (SOURCES, "The walk and the climb as one rhythm"). Out: the entry's special
+  touchdown. The pelvis's wait is a polynomial soft maximum 20 / 40 cm wide (`waitT` 0.3); the pelvis no higher
+  than the planted legs reach near the walk; a planted foot near the walk does not lift while the other is up; a
+  released foot is drawn as the swing the same frame. Off the climb near the walk the gait goes on at its phase.
+- Found on the way: the physics' climb clock stood still for a step at the entry (5 frames at 1/10, then the feet
+  started with a jerk); after the climb's top the gait's swing ankle jumped 8 cm in a frame at 1/10 (its raise over
+  the floor fed back through the shank's turn - now the foot keeps its pitch while raised).
+- Measured (the Test level's climbing section walked, 3 entries and 3 exits, largest joint acceleration, m/s^2):
+  1/10 15-17 600 at two entries (the gait's foot behind, let go in the entry's first frame: its knee 4 cm), the rest
+  of the section and the exits under the walk's own step (11 900); the last commit 83 000. 1/4 3 900-4 300. Seen in
+  filmstrips: a steady walk into shorter steps up the slope, the bat low and then up; out of it the bat down, the
+  gait going on. Regressions at 1/4 as before: run 7 000, walk 2 400, cartwheel 4 500-9 700 (two equal runs differ),
+  the gap 7 300, the chimney 17 300 (its stop), the slide back 60 000, the stop 7 100. The run into a slope (`up`):
+  climb 8-11 000 at 60 deg (the bat's pull, to do above); its entry from 9.4 m/s is the run -> climb's, next. Self
+  test 52/53 (the old gait sole at 3.5 m/s).
+- Open: the gait's foot behind let go in the entry's first frame turns about its tip (the ankle 1.5 cm, the knee 4 cm;
+  starting its swing from the drawn pitch instead moved it 4 cm the other way and let a planted foot go mid-climb -
+  dropped); the run -> climb animation (the user: next).

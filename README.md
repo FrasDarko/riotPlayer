@@ -12,9 +12,11 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 
 - `index.html` - **test course**. Run and jump over obstacles; draw new ones with the mouse.
   - ← → / A D run, hold Shift to walk, ↑ / W / Z / Space jump (hold for higher; again in the air: a double jump with a
-    salto), R back to the start. A big drop landed while running (a double jump, by default) ends in a roll over the
+    salto), C a front aerial (for testing: a walkover in the air without the hands, the legs straight and split, the
+    arms bent in; she lands on the leg that kicked and runs on), R back to the start. A big drop landed while running (a double jump, by default) ends in a roll over the
     shoulder. Falling beside a wall while pressing toward it is a wall slide (the feet and a forearm on the wall); jump
-    from it to push off away from it (press toward the wall again to come back to it). Ground of 40-70 degrees is
+    from it to push off away from it in an aerial backward with a half twist at its top, so that she faces the way she
+    flies - another wall to catch (to a wall across too near for it, a chimney: the plain jump, turning to face it). Ground of 40-70 degrees is
     climbed up (not down): from the step onto the slope she leans into it and walks up it in long steps as in crampons
     on ice (front pointing: the soles level, the shoe tips kicked into the slope, the legs long), on the steepest
     (about 60 degrees and more, where her arm reaches the slope) the bat's knob stabbed into it as a dagger held blade
@@ -31,24 +33,27 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     hill. The test level has every feature in a row: steps, pebbly ground, a gap, a ledge, a ramp to a 2.4 m drop, a
     wall-jump chimney (a hanging block and a 10 m tower: wall jumps between them up, a 10 m drop off the far side), a
     platform reached with a double jump, the steep ground with a 50 degree slope down its far side, a big hill (8 m)
-    with a sharp top edge, stairs down from a block and a pit.
+    with a sharp top edge, stairs down from a block and a pit. The obstacle level is longer and denser: small and
+    middle stairs, a low and a high chimney, pitches of 30 to 70 degrees with ledges, a high hill, a pit with floating
+    platforms.
   - Tools (1-5): Rectangle (drag), Polygon (click the corners; click the first, double-click or Enter to close),
     Freehand (draw an outline), Erase (click an obstacle), Place player (click).
-  - Undo (Ctrl+Z), the default course, the test level, a flat floor, export / import JSON. The course is kept in the browser.
+  - Undo (Ctrl+Z), the default course, the test level, the obstacle level, a flat floor, export / import JSON. The course is kept in the browser.
   - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause.
   - Speed curve: the ground speed over time for run and walk - speed-up `v = V·A(t/Ta)`, cruise `V`, stop
-    `v = v₀·D(t/Td)`, A and D cubic Béziers (default: the sprint start's exponential). Drag the square points for Ta,
+    `v = v₀·D(t/Td)`, A and D cubic Béziers (default: the run's speed-up slow, fast, slow over 0.24 s; the walk's the sprint
+    start's exponential). Drag the square points for Ta,
     Td and the speed, the round ones for the shape; presets Linear / Exp 2-8 / S; the red dot is the player live
     (`src/speedCurve.js`).
   - Jump curve: the height over time for the jump and the double jump - rise `h = H·U(t/Tu)`, fall `h = H'·F(t/Tf')`
-    back to the take-off's height, then gravity (default: the parabola, the old ballistic jump). Let go early: the rest
+    back to the take-off's height, then gravity (default: the Snappy rise and the Hang fall). Let go early: the rest
     of the rise shrinks (time × "Release keeps", height × its square) - the dashed curve is the tap jump. Presets
     Parabola / Hang / Snappy / Linear (`src/jumpCurve.js`; the shared editor and Béziers: `src/curve.js`).
   - Climb rhythm: the limbs' clock runs in time (a cycle of two steps in Tc) and the body's speed follows it - a push
     per step `v = V̄·(m + (1−m)·b(τ)/b̄)`, b a von Mises pulse, mean exactly V̄. Drag the average (V̄), the cycle's end
     (Tc), the peak (when in the step, how sharp), the trough (the speed between pushes) and the swing's start in the
-    lanes (the stance share); the lanes show when the feet and the bat swing. Presets Relaxed (the default: 1 m/s,
-    two 50 cm steps a second) / Bound / Smooth / Rest step / Even (`src/climbRhythm.js`). The whole body climbs with it:
+    lanes (the stance share); the lanes show when the feet and the bat swing. Presets Relaxed (the default; the speed's
+    default 2 m/s) / Bound / Smooth / Rest step / Even (`src/climbRhythm.js`). The whole body climbs with it:
     the trunk pumps with each push, shifts over the standing foot and turns with the legs and the reaching bat hand; the
     bottle arm hangs with the forearm forward and swings and reaches out for balance (`SLOPE.body`, `SLOPE.bottle`).
     The limbs move her, they are not pulled along: the hips stand high enough that a planted foot has room for its
@@ -57,7 +62,7 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     would drag it out of reach, and a swing lands only once the leg has got the foot there.
   - Physics: every movement parameter as a slider (speeds, accelerations, gravity for falls, release cut, fall
     speed, step-up, coyote time, jump buffer, the drop a roll starts from, wall slide speed, wall jump out / up, the
-    input lock after a wall jump, climbing speed, the climbable angles) with the resulting jump heights and landing
+    input lock after a wall jump, climbing speed, the climbable angles, the aerial's height and least speed) with the resulting jump heights and landing
     drops; kept in the browser.
 - `tools/rig.html` - **rig tool**: poses, idle, walk / run at any speed, accelerate / brake, turns, the style level,
   joint editor, self tests.
@@ -75,5 +80,5 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 
 ## Next
 
-Phase 4 has the wall slide, the wall jump and climbing steep ground; open items and the cartwheel in
+Phase 4 has the wall slide, the wall jump and climbing steep ground; open items and the front aerial in
 `docs/animation/PLAN.md`.
