@@ -412,3 +412,45 @@ motion and its fluidity are the measure; and first: why does everything work so 
   into a slope the physics cuts the speed in one step (240 -> 116 u/s) and the gait's setup with it (1/4: ~11
   thousand); the stop into the idle and landings at 1/10; the climb's exit blends the legs for 0.2 s, the planted foot
   sliding with the body meanwhile.
+
+**2026-12-15: the climb's limbs drive her.** The user: the limbs are dragged too much in the climb; they should move so
+that the motion seems to come from them.
+- Measured first: the planted shoe tips slid 50-67 cm along the default course's slopes (on long slopes up to 35 cm):
+  low on the slope the hips left a leg ~4 cm of room for a 56 cm stance, and the leg dragged the foot. Raising the hips
+  put the bat's knob out of reach: the shoulder 67-84 cm off a 45-60 deg slope, the arm 69 cm - the knob slid 9-18 cm
+  through the air each plant.
+- Legs (`SLOPE.hip`, `stanceUp`, `topGap`, the lift-off): she stands higher, the hips about over the feet; a foot lands
+  in the middle of the leg's room; a planted foot out of the leg's reach leaves at once. The pelvis turns 4 deg (was
+  10: with the camera's cheat the left hip reached its abduction limit and the foot was held 16 cm off its hold), the
+  chest 8 against it.
+- Steps (`ClimbRhythm.cycle(u, V, room)`, the playground's `p.croom`): the cycle shortens to the leg's room, the
+  cadence kept - slower on the steepest (68 deg: cycle 67 cm, not 100).
+- The stab (`stabOn` [56, 59], `body.stab` 14, `handReach` 0.9): only where the knob reaches the slope (from ~59 deg),
+  on or off with a hysteresis and followed in time (blended part way, the knob was off its hold); the spine leans into
+  the slope with it; the hold pulled back within reach, the touchdown only within reach and with the stab fully in,
+  the knob off the slope at 0.96 of the arm's length or as the stab ends. The bottle's carry stays from 30-45 deg
+  (`kArm`); the stab has its own weight (`kStab`).
+- Over a slope's top, holding a direction leads into the gait (the rhythm's trough there was under 0.6 m/s: a frame of
+  the idle).
+- Measured: planted tips <= 1.7 cm on long 45-68 deg slopes (the first step from a run settles 5-6 cm into its hold,
+  the swing taken over from the gait landing short); the knob <= 0.6 cm. Self test 52/53 (the old gait sole at 3.5
+  m/s, failing before too).
+- Open: the first step onto a slope from a run settles 5-6 cm into its hold; over a slope's top the climb goes on
+  ~1.1-1.5 s on the level ground before the gait (as before).
+
+**2026-12-15: the climbing speed edited again.** The user: the climbing speed cannot be edited. The cycle shortened to
+the leg's room at the same cadence, so on steep ground the speed was the room's, not the one set (2 or 3 m/s set: barely
+faster than 1).
+- `ClimbRhythm.cycle(u, V, room)` -> `{ Lc, f }`: the steps shorten to the room and come quicker, f = u / Lc; the
+  playground's speed is the base x the rhythm again (no `k`). Measured on long slopes, the speed along them as set at 0.5,
+  1, 2, 3 m/s (45-68 deg, within 4%); steps/s at 1 m/s 2.1 (45-55 deg), 2.5 (60), 3.0 (68); at 3 m/s 5.4-7.9.
+- Faster, the swings ended where the leg could not get the foot - at a slope's top or a ledge the foot landed 13-15 cm
+  short and slid onto its hold in 3-4 frames. The cause: the hip's swing ellipse (flexion 117 + abduction 34 deg, the
+  knee out to the side - the last frame's knee kept in the pole -: 1.33 of it), which the fk scales back and the slope's
+  IK did not know (softJ clamps each axis). Now `legTo` turns the knee toward the leg's plane until the hip allows it,
+  reports the foot as the fk draws it, and a swing lands once the foot is there (`landWait` 0.15 s at most).
+  Tried and dropped: holding a planted foot down while the other waits to land - at speed the held foot was dragged
+  1.7-2.9 cm; a moment with both feet up at a ledge is the better answer.
+- Measured: planted tips <= 1.3 cm on long 45-68 deg slopes at 0.5-3 m/s, the default course 0.8 / 1.5 / 2.9 cm (45 /
+  60 / 68 deg); the knob <= 0.9 cm. Self test 52/53 (the old gait sole at 3.5 m/s).
+- Open: at a ledge too high for one step she takes it with both feet up for ~0.1 s.

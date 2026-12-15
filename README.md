@@ -16,9 +16,10 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     shoulder. Falling beside a wall while pressing toward it is a wall slide (the feet and a forearm on the wall); jump
     from it to push off away from it (press toward the wall again to come back to it). Ground of 40-70 degrees is
     climbed up (not down): from the step onto the slope she leans into it and walks up it in long steps as in crampons
-    on ice (front pointing: the soles level, the shoe tips kicked into the slope, the legs long), the bat's knob stabbed
-    into it as a dagger held blade down only to steady her (the bat held by the handle, as a batter holds it), the left
-    hand keeping the bottle; once her hands reach the top she goes on over it on her feet. A jump leaves it. Going down
+    on ice (front pointing: the soles level, the shoe tips kicked into the slope, the legs long), on the steepest
+    (about 60 degrees and more, where her arm reaches the slope) the bat's knob stabbed into it as a dagger held blade
+    down only to steady her (the bat held by the handle, as a batter holds it), the left hand keeping the bottle; once
+    her hands reach the top she goes on over it on her feet. A jump leaves it. Going down
     ground of 35 degrees or more the inertia carries her and keeps her horizontal speed: fast enough over its top that
     the ground falls away under her (her flight would part from it by 12 cm or more), she leaves it and tucks into a
     roll at once, rolling on down while she is still fast along it (6.8 m/s, a slider); slower she slides on her heels
@@ -50,6 +51,10 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     two 50 cm steps a second) / Bound / Smooth / Rest step / Even (`src/climbRhythm.js`). The whole body climbs with it:
     the trunk pumps with each push, shifts over the standing foot and turns with the legs and the reaching bat hand; the
     bottle arm hangs with the forearm forward and swings and reaches out for balance (`SLOPE.body`, `SLOPE.bottle`).
+    The limbs move her, they are not pulled along: the hips stand high enough that a planted foot has room for its
+    stance; the steps shorten where the leg's room is smaller (steep ground) and come quicker, so she climbs at the
+    speed set (the slider or the average's handle, 0.5-9 m/s); a planted foot or knob leaves its hold before the body
+    would drag it out of reach, and a swing lands only once the leg has got the foot there.
   - Physics: every movement parameter as a slider (speeds, accelerations, gravity for falls, release cut, fall
     speed, step-up, coyote time, jump buffer, the drop a roll starts from, wall slide speed, wall jump out / up, the
     input lock after a wall jump, climbing speed, the climbable angles) with the resulting jump heights and landing

@@ -161,6 +161,23 @@ gaze up the slope) - the patterns of walking and stair ascent, all amplitudes [D
 hangs from the shoulder with the forearm forward (the elbow down, not back), swings with the right leg (contralateral,
 as in walking), goes out and up as the holds get fewer and against the trunk's side bend, and follows its place through
 an underdamped spring (2.6 Hz, 0.55) - all [D].
+The limbs move her, they are not pulled along (2026-12-15, the user: the limbs were dragged). Measured before: low on
+the slope the hips left a leg ~4 cm of room for a 56 cm stance, planted shoe tips slid up to 35 cm (50-67 cm in the
+default course), and the knob - held from a shoulder 67-84 cm off the slope, the arm reaching 69 cm - slid 9-18 cm
+through the air at the arm's full stretch. Now [all D]: the hips stand higher (`SLOPE.hip`: the leg's vertical ~85
+cm, the hips about over the feet), a foot lands in the middle of the leg's room (`stanceUp`, `topGap`); the playground
+shortens the cycle to the room (`ClimbRhythm.cycle(u, V, room)`; first at the same cadence, slower on the steepest -
+1 m/s set: 60 deg 0.81 m/s, 68 deg 0.67 -, then, the user: the climbing speed could not be edited, the speed the one
+set and the cadence quicker - on long slopes, 1 m/s set: 2.1 steps/s at 45-55 deg, 2.5 at 60, 3.0 at 68; 3 m/s: 5.4 to
+7.9); a planted foot leaves before the body would drag it out of reach. The knob is stabbed only where the arm reaches the slope (`stabOn`: from 59 deg, off below 56, followed in
+time; below she walks up with the bat at her chest), the spine leans into it 14 deg more (`body.stab`; not the pelvis:
+its tilt is the legs' room), its hold within `handReach` of the arm's length from the shoulder, and it leaves at 0.96.
+Measured: planted tips <= 1.7 cm on long 45-68 deg slopes (the first step from a run settles 5-6 cm into its hold),
+the knob <= 0.6 cm. The legs' IK keeps the hip inside its swing ellipse (rig.js `clampParams`: flexion and abduction
+together): deep in a step the knee went out past it, the fk drew the foot 14 cm short of where it was solved, and the
+swing landed short - the knee is turned in toward the leg's plane until the hip allows it, the IK reports the foot as
+drawn, and a swing lands once the foot is there (at most `landWait` 0.15 s) [D]. Measured at 0.5-3 m/s set: planted
+tips <= 1.3 cm on long 45-68 deg slopes, <= 3 cm on the default course; the knob <= 0.9 cm.
 
 | Source | Used for | Where |
 |---|---|---|

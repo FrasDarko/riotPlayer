@@ -254,7 +254,7 @@
     const wasClimb = p.climb, wasSlide = p.slide, y0 = p.y;
     p.climb = climbOf(p, inp);
     p.slide = p.climb ? null : slideOf(p, inp);
-    if (!p.climb) p.cbase = null;
+    if (!p.climb) { p.cbase = null; p.croom = p.croomT = null; }
     if (p.slide && p.lock <= 0) {
       // (along the slope: the speed it came with - on the flat, all of it along)
       const a = p.slide.ang * Math.PI / 180, cs = Math.cos(a), sd = p.slide.side;
@@ -274,7 +274,10 @@
       const tgt = inp === sd ? PL.climb : 0;
       base = base > tgt ? Math.max(tgt, base - (inp === sd ? PL.climbDecel : PL.accG) * dt) : Math.min(tgt, base + PL.accG * dt);
       p.cbase = base;
-      p.cphi += ClimbRhythm.cycle(base / 25, PL.climb / 25).f * dt;
+      // (the steps no longer than the leg's room - the animation's, followed over 0.25 s: steeper, shorter and quicker)
+      if (p.croomT != null) p.croom = p.croom == null ? p.croomT : p.croom + (p.croomT - p.croom) * (1 - Math.exp(-dt / 0.25));
+      const cy = ClimbRhythm.cycle(base / 25, PL.climb / 25, p.croom);
+      p.cphi += cy.f * dt;
       p.vx = sd * base * ClimbRhythm.r(p.cphi) * cs;
     } else {
       const target = inp * (keys.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
@@ -353,7 +356,7 @@
   // speed, the stance share, the body's distance share ahead (ClimbRhythm) - null off the physics' climb
   function climbCyc(p) {
     if (!p.climb || p.cbase == null) return null;
-    const cy = ClimbRhythm.cycle(p.cbase / 25, PL.climb / 25), phi = p.rcphi != null ? p.rcphi : p.cphi;
+    const cy = ClimbRhythm.cycle(p.cbase / 25, PL.climb / 25, p.croom), phi = p.rcphi != null ? p.rcphi : p.cphi;
     return { phi: phi - Math.floor(phi), Lc: cy.Lc, f: cy.f, v: p.cbase / 25, duty: ClimbRhythm.params.duty, ahead: ClimbRhythm.ahead, phaseAt: ClimbRhythm.phaseAt, push: ClimbRhythm.push };
   }
   function animate(dt) {   // dt: simulated seconds since the last frame
@@ -504,6 +507,7 @@
       else if (ACT.air.kind === 'fall' && p.vy < -60) M.airDouble(ACT.air, false);
       ACT.jumps = p.jumps;
     }
+    let fromClimb = false;   // (off the climb into the gait this frame: not stopped the same frame, below)
     // THE CLIMB: on steep ground (the physics' p.climb) - M.slope, from any generator on the ground (it leans
     // into it from the last pose) once the slope is at her feet - on her feet alone once her hands are over its top
     // (climbTop) -; off it at its top or pressing down it
@@ -517,7 +521,10 @@
       ACT.ubBlend = null;
       ACT.mode = 'climb'; ACT.brake = null; ACT.absorb = null; ACT.carry = null; ACT.handover = false; ACT.anchors = null; ACT.settle = null;
     } else if (ACT.mode === 'climb' && p.onGround && !p.climb && ACT.climb.feet) {
-      const cf = ACT.climb.feet, moving = sp > 15;
+      // (moving: also holding a direction - climbing, the speed across is small, and over the top the rhythm's trough
+      // was under 0.6 m/s: a frame of the idle, then the gait)
+      const cf = ACT.climb.feet, moving = sp > 15 || keys.right !== keys.left;
+      if (moving) fromClimb = true;
       ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: moving ? 'gait' : 'idle', T: 0.2 };
       // (moving: the gait from the standing feet, the legs too blended from the climb's - its feet are down the slope,
       // out of the gait's reach)
@@ -546,7 +553,7 @@
     // idle <-> gait (0.6 m/s to start, below 0.3 m/s on the ground to stop); stopping: settling steps
     if (ACT.mode === 'idle' && p.onGround && sp > 15) {
       M.gaitStart(rig, ACT.gait, gin, ACT.lastFeet || tplFeet()); ACT.mode = 'gait'; ACT.anchors = null; ACT.settle = null;
-    } else if (ACT.mode === 'gait' && p.onGround && sp < 7.5) {
+    } else if (ACT.mode === 'gait' && p.onGround && sp < 7.5 && !fromClimb) {
       const tf = tplFeet(), an = {}, se = {}, dur = 0.28, steps = [];
       for (const s of ['R', 'L']) { const f = ACT.gait.feet[s], off = Math.abs(f.ankle[0] - tf[s][0]);
         if (!f.stance || off > 5) steps.push({ s, air: !f.stance, off }); else an[s] = f.ankle.slice(); }
@@ -567,6 +574,8 @@
       pose = M.slope(rig, ACT.climb, { gripK: ACT.gripK || 0, x, y, side: ACT.climbSide || p.face, surface: (xx, yy) => surfaceSmooth(xx, yy, 60, 60), dt, yaw: ACT.yaw, top: !p.climb || climbTop(p), cyc: climbCyc(p),
         cheat: ACT.cheat, base: stand, proj: PROJ });
       ACT.lastFeet = ACT.climb.feet;
+      // (the leg's room on this slope, for the physics' step length)
+      { const rm = ACT.climb.params && ACT.climb.params.room; p.croomT = rm ? rm.hi - rm.lo : null; }
     } else if (ACT.mode === 'slide') {
       pose = M.slide(rig, ACT.slide, { x, y, side: ACT.slideSide || p.face, surface: (xx, yy) => surfaceAt(xx, yy, 40, 40), v: sp / 25, dt, yaw: ACT.yaw,
         cheat: ACT.cheat, base: stand, proj: PROJ });

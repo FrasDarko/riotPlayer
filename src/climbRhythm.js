@@ -22,6 +22,8 @@
  *
  * Off the average speed (the run's momentum carrying her up, or speeding up from a stop: the base speed u, followed by
  * the physics) the steps are longer and quicker both: the cycle's length V Tc sqrt(u / V) (at least 0.3 of it).
+ * Where the leg has less room than a stance needs (steep ground: M.slope's st.room) the steps shorten and come
+ * quicker - the speed the one set, the planted feet never dragged.
  */
 (function climbRhythm() {
   'use strict';
@@ -68,11 +70,15 @@
   // the push at phase phi: 1 at the speed's peak, 0 at the average, below it between the pushes (0 for an even speed)
   const push = phi => { const pk = peak(); return pk > 1 + 1e-3 ? (r(phi) - 1) / (pk - 1) : 0; };
   const trough = () => P.m + (1 - P.m) * Math.exp(-2 * P.k) / bMean;
-  // the cycle at the base speed u (m/s), the average V (m/s): its length (cm) and frequency (1/s)
-  function cycle(u, V) {
-    V = Math.max(0.05, V);
-    const Lc = 100 * V * P.tc * Math.max(0.3, Math.sqrt(Math.max(0, u) / V));
-    return { Lc, f: Math.max(0, u) * 100 / Lc };
+  // the cycle at the base speed u (m/s), the average V (m/s): its length (cm) and frequency (1/s) - with `room` (cm, the
+  // leg's room on the slope: M.slope's st.room) a stance covers at most room - 16 cm (its margins: 2 at the bottom,
+  // SLOPE.topGap at the top, 2 to spare): the steps shorten and come quicker, the speed the one set (the user,
+  // 2026-12-15: the climbing speed edited), the planted feet never dragged
+  function cycle(u, V, room) {
+    V = Math.max(0.05, V); u = Math.max(0, u);
+    const L0 = 100 * V * P.tc * Math.max(0.3, Math.sqrt(u / V));
+    const Lc = room != null ? Math.min(L0, Math.max(15, room - 16) / Math.max(0.05, ahead(0, P.duty))) : L0;
+    return { Lc, f: u * 100 / Lc };
   }
 
   // ------------------------------------------------------------ the editor
