@@ -8,8 +8,19 @@
  *   (later) IK offsets and springs
  *   swing-twist (Dobrowolski 2015): q = swing * twist, twist = the rotation about a given unit axis
  *
+ * Scalars shared by every character (her motion, her style, the Crawler): ease = { clamp, lerp, smooth (the cubic
+ * smoothstep), mj (the quintic minimum-jerk shape, Flash & Hogan 1985: 0 -> 1, no speed or acceleration at its ends),
+ * bell (64 u^3 (1-u)^3: 0 at both ends, 1 in the middle, flat at its ends - a swing's lift), wrapPi }; spring(x, v,
+ * target, w, z, dt, vRef, aff) -> [x, v]: one damped spring step (w rad/s, damping ratio z; semi-implicit Euler in
+ * sub-steps of <= 4 ms; its damping on the speed relative to vRef, plus a feed-forward acceleration aff).
+ * fit2(src, dst, w) -> { a, c, k } | null: the rigid motion of the plane that best takes the points src onto dst
+ * (weighted least squares - Kabsch 1976, in 2D: the angle from the weighted dot and cross sums about the centroids),
+ * dst_i ~ Rot(a) src_i + c with Rot(a) = [[cos a, -sin a], [sin a, cos a]]; k: how well the angle is set (the sums'
+ * size, 0 when the points do not spread); cs, cd: the weighted centroids (at another angle b: c = cd - Rot(b) cs). The
+ * Crawler's body over its footholds.
+ *
  * API (Rock.actor.math): V = { add, sub, scale, dot, cross, len, norm, lerp, madd }, Q = { id, axisAngle, mul, conj,
- *   rotate, norm, nlerp, slerp, exp, log, twistAngle, swingTwist, rotX, rotY, rotZ }
+ *   rotate, norm, nlerp, slerp, exp, log, twistAngle, swingTwist, rotX, rotY, rotZ }, ease, spring, fit2
  */
 (function actorMathModule(Rock) {
   'use strict';
@@ -83,7 +94,32 @@
       return { swing: Q.mul(q, Q.conj(tw)), twist: tw };
     }
   };
+  const ease = {
+    clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
+    lerp: (a, b, t) => a + (b - a) * t,
+    smooth: x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x),
+    mj: u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 - 15 * u + 6 * u * u),
+    bell: u => u <= 0 || u >= 1 ? 0 : 64 * u * u * u * (1 - u) * (1 - u) * (1 - u),
+    wrapPi: a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; }
+  };
+  function spring(x, v, target, w, z, dt, vRef, aff) {
+    const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+    for (let i = 0; i < n; i++) { v += (w * w * (target - x) - 2 * z * w * (v - (vRef || 0)) + (aff || 0)) * h; x += v * h; }
+    return [x, v];
+  }
+  function fit2(src, dst, w) {
+    let W = 0, sx = 0, sy = 0, dx = 0, dy = 0;
+    for (let i = 0; i < src.length; i++) { const k = w[i]; if (!(k > 0)) continue; W += k; sx += k * src[i][0]; sy += k * src[i][1]; dx += k * dst[i][0]; dy += k * dst[i][1]; }
+    if (W <= 1e-9) return null;
+    sx /= W; sy /= W; dx /= W; dy /= W;
+    let A = 0, B = 0;
+    for (let i = 0; i < src.length; i++) { const k = w[i]; if (!(k > 0)) continue;
+      const ax = src[i][0] - sx, ay = src[i][1] - sy, bx = dst[i][0] - dx, by = dst[i][1] - dy;
+      A += k * (ax * bx + ay * by); B += k * (ax * by - ay * bx); }
+    const a = Math.atan2(B, A), c = Math.cos(a), s = Math.sin(a);
+    return { a, c: [dx - (c * sx - s * sy), dy - (s * sx + c * sy)], k: Math.hypot(A, B) / W, cs: [sx, sy], cd: [dx, dy] };
+  }
   Rock.actor = Rock.actor || {};
-  Rock.actor.math = { V, Q };
+  Rock.actor.math = { V, Q, ease, spring, fit2 };
   (Rock.modules = Rock.modules || {}).actorMath = actorMathModule;
 })(globalThis.Rock = globalThis.Rock || {});

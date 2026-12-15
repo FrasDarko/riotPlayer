@@ -229,6 +229,38 @@ tips <= 1.3 cm on long 45-68 deg slopes, <= 3 cm on the default course; the knob
 Not used: Naderi et al. 2017 (climbing movements found by optimisation over holds) - an offline search, too slow per
 frame and built for a wall with holds, not a continuous slope.
 
+## The Crawler: `src/crawler/crawler.js` (`GAIT`, `gaitParams`, `FOOT`, `foothold`, `DRIVE`, `step`) - in development
+
+The second player (Tab): a 195 kg quadruped robot on four sprawled spider legs, carried by its legs on floors, slopes,
+walls and ceilings and steered by the keys (the user, 2026-12-15).
+
+| Source | Used for | Where |
+|---|---|---|
+| Hildebrand 1965 | The lateral-sequence walk: the legs' offsets in the cycle (trailing left 0, leading left `lag`, the right ones half a cycle later) [M] | `offsets` |
+| McGhee & Frank 1968 | The regular crawl: statically stable needs duty >= 0.75, and from 0.75 to 0.83 only the lateral sequence is; the support polygon (the sway toward the standing feet before a lift) [M] | `GAIT.dutyWalk`, the sway |
+| Griffin et al. 2004 | The walk-trot change near Froude 0.35 (horses) [M] | `GAIT.frTrot`, `gaitParams` |
+| Alexander 1976 | Stride length by dynamic similarity, lambda / h = 2.3 Fr^0.3 [M] | `GAIT.strideK`, `strideE` |
+| Raibert 1986 | The neutral point: a swing lands half the stance's travel ahead of the leg's neutral place [M] | `aim` |
+| Flash & Hogan 1985 | The minimum-jerk swing path [M] | the swing (`ease.mj`) |
+| Kabsch 1976 | The body's place and roll: the weighted rigid fit of the legs' neutral feet onto the feet's support (in 2D) [M] | `Rock.actor.math.fit2`, the body |
+| Bretl 2006 | A climbing body moves only within its holds' reach (the free-climbing robot's stances); our reduction: at least two standing legs within 0.92 of their reach [M, reduction D] | `DRIVE.keep`, the drive's clip |
+| Hirose et al. 2009 | The sprawled leg of the TITAN walking robots: a hip yaw, the femur rising outward to the knee, the tibia falling to the foot [W, design] | `build`, `STANCE` |
+| (method) | The procedural spiders' foothold casts (game practice): a ray down under the place, the line from the hip, an arc about the hip from the leg's way out round toward under the body - the level round a convex edge [W, practitioner] | `foothold`, `Rock.actor.surface.arc` |
+| (method) | The legs' fold (femur less tibia, +10 cm): a foothold no nearer the hip where the foot comes down (+12 cm, the soft zone) and on its leg's side of the hip (a hind foot slid past a stair's step was put 35 cm before its hip); a standing leg nearing the fold lifts; a swinging foot nearing it is moved out in depth (the leg abducted, its drawn path kept) by a polynomial smooth max - pushed out in the plane, every way along a wall 15 cm from the hip turned over as the foot passed, 41-73 cm jumps. A swing's target re-aimed after 1/4 of it goes to a foothold more than 0.25 of the reach away only if its own is gone, follows the aim through two first-order filters (one stepped the foot's speed, 1 600 m/s^2 at 1/10), and settles onto the surface by the touchdown [D] | `foldR`, `outOfFold`, `aim(keep)`, `GAIT.jump`, the swing |
+
+Measured (largest acceleration of any joint, m/s^2; IK miss; a foot inside the level): the Test level from the start
+at 1 m/s, 15 s: 1x 297, 0 cm, 0.7 cm (before the fold rules 770, 8.4 cm, 8.4 cm); 1/10x 8 s: 573 (4 235). Flat at 1x
+155-202, 1/4x 235. The room (floor -> wall -> ceiling -> round a slab's end): 1x 1 059, 5.8 cm (3 300-7 400 on the
+way; 1 361 and 18 cm before the leg-carried body), 1/4x to the ceiling 1 761 (the knee at the floor -> wall corner,
+the leg near folded). A ledge's face down 221, a well's wall down and back up 246, a 30 u chimney braced and climbed
+2 016 (the knee), let go on a ceiling: falls and lands, 1 938 at the impact.
+
+## Shared surface queries: `src/actor/surface.js` - in use
+
+| Source | Used for | Where |
+|---|---|---|
+| (method) | The level as a 2D occupancy profile asked through solid(x, y): the surface along a line (0.5 u steps, halved four times - the playground's `surfaceAt` is it along the vertical), its normal from two side lines' chord and its bend (an edge, a step's corner), a ray, leaving the level, the arc cast (its radius to the arc's start checked: from under a slab the arc started over it and met its top) [D] | `line`, `along`, `ray`, `leave`, `arc`; her feet and climb, the Crawler's feet and case |
+
 ## Quality checks: `src/actor/quality.js` - in use
 
 | Source | Used for | Where |
@@ -246,11 +278,13 @@ frame and built for a wall with holds, not a continuous slope.
 
 ## References (only those used above)
 
+- Alexander RMcN (1976). Estimates of speeds of dinosaurs. Nature 261:129-130. https://doi.org/10.1038/261129a0
 - Altman AR, Davis IS (2012). A kinematic method for footstrike pattern detection in barefoot and shod runners. Gait Posture 35(2). https://doi.org/10.1016/j.gaitpost.2011.10.356 [as reported in notes/gait_joint_angles.md]
 - Attali V et al. (2019). Front Physiol 10:441. https://doi.org/10.3389/fphys.2019.00441
 - Balasubramanian S, Melendez-Calderon A, Burdet E (2012). A robust and sensitive metric for quantifying movement smoothness. IEEE Trans Biomed Eng 59(8). https://doi.org/10.1109/TBME.2011.2179545
 - Balasubramanian S, Melendez-Calderon A, Roby-Brami A, Burdet E (2015). On the analysis of movement smoothness. J NeuroEng Rehabil 12:112. https://doi.org/10.1186/s12984-015-0090-9
 - Blackie SP et al. (1991). Chest 100:136-142. https://doi.org/10.1378/chest.100.1.136
+- Bretl T (2006). Motion planning of multi-limbed robots subject to equilibrium constraints: the free-climbing robot problem. Int J Robot Res 25(4):317-342. https://doi.org/10.1177/0278364906063979
 - Bruderlin A, Calvert TW (1989). Goal-directed, dynamic animation of human walking. SIGGRAPH '89. https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/bruderlin89.pdf
 - Cavanagh PR, Kram R (1989). Stride length in distance running: velocity, body dimensions, and added mass effects. Med Sci Sports Exerc 21(4). https://vivo.colorado.edu/display/pubid_105215 [W]
 - Cejudo-Alba R, Borras-Boix X, Albiach JP, Martinez-Gramage J (2026). Sex differences in speed-related running mechanics using IMU in runners. Transl Sports Med. https://doi.org/10.1155/tsm2/6892376
@@ -268,13 +302,17 @@ frame and built for a wall with holds, not a continuous slope.
 - Glaister M, Pattison JR, Dancy B, McInnes G (2012). J Strength Cond Res 26:2850-2857. https://doi.org/10.1519/JSC.0b013e3182430198
 - Gordon CC et al. (2014). 2012 Anthropometric Survey of U.S. Army Personnel: Methods and Summary Statistics. NATICK/TR-15/007. https://tools.openlab.psu.edu/publicData/ANSURII-TR15-007.pdf ; data https://tools.openlab.psu.edu/publicData/ANSUR_II_FEMALE_Public.csv
 - Grassia FS (1998). Practical parameterization of rotations using the exponential map. J Graphics Tools 3(3). https://doi.org/10.1080/10867651.1998.10487493
+- Griffin TM, Kram R, Wickler SJ, Hoyt DF (2004). Biomechanical and energetic determinants of the walk-trot transition in horses. J Exp Biol 207:4215-4223. https://doi.org/10.1242/jeb.01277
 - Groen BE, Weerdesteyn V, Duysens J (2007). Martial arts fall techniques decrease the impact forces at the hip during sideways falling. J Biomech 40:458-462. https://doi.org/10.1016/j.jbiomech.2005.12.014 [S, abstract]
 - Ha S, Ye Y, Liu CK (2012). Falling and landing motion control for character animation. ACM TOG 31(6). https://faculty.cc.gatech.edu/~sha9/projects/ha2012flm/index.html
 - Hara R, McGinley J, Briggs C, Baker R, Sangeux M (2016). Predicting the location of the hip joint centres, impact of age group and sex. Sci Rep 6:37707. https://doi.org/10.1038/srep37707
+- Hildebrand M (1965). Symmetrical gaits of horses. Science 150(3697):701-708. https://doi.org/10.1126/science.150.3697.701
+- Hirose S, Fukuda Y, Yoneda K, Nagakubo A, Tsukagoshi H, Arikawa K, Endo G, Doi T, Hodoshima R (2009). Quadruped walking robots at Tokyo Institute of Technology. IEEE Robot Autom Mag 16(2):104-114. https://doi.org/10.1109/MRA.2009.932524 [W, design]
 - Hogan N, Sternad D (2009). Sensitivity of smoothness measures to movement duration, amplitude, and arrests. J Mot Behav 41(6). https://doi.org/10.3200/35-09-004-RC
 - Hreljac A (1993). Preferred and energetically optimal gait transition speeds in human locomotion. Med Sci Sports Exerc 25:1158-1162. https://doi.org/10.1249/00005768-199310000-00012
 - Huthwelker J, Konradi J, Wolf C, et al. (2023). Reference values and functional descriptions of transverse plane spinal dynamics during gait based on surface topography. Hum Mov Sci 88:103054. https://doi.org/10.1016/j.humov.2022.103054
 - Johansen RS (2009). Automated Semi-Procedural Animation for Character Locomotion. MSc thesis, Aarhus University. http://runevision.com/thesis/rune_skovbo_johansen_thesis.pdf [W, thesis]
+- Kabsch W (1976). A solution for the best rotation to relate two sets of vectors. Acta Cryst A32:922-923. https://doi.org/10.1107/S0567739476001873
 - Kahn MB, Clark RA, Williams G, et al. (2019). The nature and extent of upper limb associated reactions during walking in people with acquired brain injury. J NeuroEng Rehabil. https://doi.org/10.1186/s12984-019-0637-2
 - Kaneko H, Horie J (2012). Breathing movements of the chest and abdominal wall in healthy subjects. Respir Care 57:1442-1451. https://doi.org/10.4187/respcare.01655
 - Khobkhun F, Thanakamchokchai J (2023). Biological sex-related differences in whole-body coordination during standing turns in healthy young adults. Sci Rep. https://doi.org/10.1038/s41598-023-49201-2
@@ -290,6 +328,7 @@ frame and built for a wall with holds, not a continuous slope.
 - Majkowska A, Faloutsos P (2007). Flipping with physics: motion editing for acrobatics. SCA 2007. [via notes/aerial_landing.md]
 - Mancini S, Dickin DC, Hankemeier D, Ashton C, Welch J, Wang H (2022). Effects of a soccer-specific vertical jump on lower extremity landing kinematics. Sports Med Health Sci 4(3):209-214. https://doi.org/10.1016/j.smhs.2022.07.003
 - McCann J, Pollard N (2009). Local layering. ACM TOG 28(3). https://doi.org/10.1145/1531326.1531390
+- McGhee RB, Frank AA (1968). On the stability properties of quadruped creeping gaits. Math Biosci 3:331-351. https://doi.org/10.1016/0025-5564(68)90090-4
 - Mendes LPS et al. (2020). Braz J Phys Ther 24:240-248. https://doi.org/10.1016/j.bjpt.2019.02.007
 - Mkaouer B, Jemni M, Amara S, Chaabene H, Padulo J, Tabka Z (2014). Effect of three technical arms swings on the elevation of the center of mass during a standing back somersault. J Hum Kinet 40:37-48. https://doi.org/10.2478/hukin-2014-0005
 - Moissenet F, Leboeuf F, Armand S (2019). Lower limb sagittal gait kinematics can be predicted based on walking speed, gender, age and BMI. Sci Rep 9:9510. https://doi.org/10.1038/s41598-019-45397-4
@@ -311,6 +350,7 @@ frame and built for a wall with holds, not a continuous slope.
 - Prado-Rico JM, Duarte M (2019). Motor Control 23:553-565. https://doi.org/10.1123/mc.2018-0081
 - Prassas S, Donti O, Donti A, Ariel G (2012). Technique variability of performance on rotational aerial skills in gymnastics. ISBS Proc 30:357-359. [W]
 - Puddle DL, Maulder PS (2013). Ground reaction forces and loading rates associated with parkour and traditional drop landing techniques. J Sports Sci Med 12(1):122-129.
+- Raibert MH (1986). Legged Robots That Balance. MIT Press, Cambridge MA.
 - Russell D (2010). Swing weights of baseball and softball bats. The Physics Teacher 48:471-474. https://www.acs.psu.edu/drussell/bats/Papers/TPT-October2010.pdf
 - Santos DA, Duarte M (2016). A public data set of human balance evaluations. PeerJ 4:e2648. https://doi.org/10.7717/peerj.2648 ; data https://doi.org/10.13026/C2WW2W
 - Saunders SW, Schache A, Rath D, Hodges PW (2005). Changes in three dimensional lumbo-pelvic kinematics and trunk muscle activity with speed and mode of locomotion. Clin Biomech 20:784-793. [W, abstract]

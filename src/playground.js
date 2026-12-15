@@ -156,19 +156,9 @@
   // (Rock.actor.motion gait input.ground): up while solid (at most 16 u = 64 cm, a step; more is a wall), else down
   // while empty (at most 24 u; more is a gap), then halved to 1/32 unit. (surfaceAt: as far as asked - the climb's
   // slope, up to 60 u either way)
-  function surfaceAt(x, yNear, up, down) {
-    const step = 0.5;
-    let a, b;
-    if (solidAt(x, yNear)) {
-      let y = yNear; for (let k = 0; solidAt(x, y - step); k++) { if (k * step >= up) return null; y -= step; }
-      a = y - step; b = y;
-    } else {
-      let y = yNear; for (let k = 0; !solidAt(x, y + step); k++) { if (k * step >= down) return null; y += step; }
-      a = y; b = y + step;
-    }
-    for (let i = 0; i < 4; i++) { const m = (a + b) / 2; if (solidAt(x, m)) b = m; else a = m; }
-    return (a + b) / 2;
-  }
+  // (Rock.actor.surface.line along the vertical: the characters' one surface question)
+  const UPN = [0, -1];
+  function surfaceAt(x, yNear, up, down) { const q = Rock.actor.surface.line(solidAt, [x, yNear], UPN, up, down); return q ? q[1] : null; }
   const groundAt = (x, yNear) => surfaceAt(x, yNear, 16, 24);
   // the surface between the bitmap's steps: the top of each 1/RES column averaged over a 1.5 u window, by its overlap -
   // a slope's staircase of 2 cm cells becomes its line, and the answer changes continuously with x (the climbing feet
@@ -205,15 +195,20 @@
     // M.cartwheel (the name of the first try)
     cartH: 45, cartV: 75 };
   const STEP = 1 / 120;
-  const keys = { left: false, right: false, jump: false, walk: false, cart: false };
+  const keys = { left: false, right: false, jump: false, walk: false, cart: false, up: false, down: false, drop: false };
+  // (the keys she obeys: all of them while she is the one driven, none while the Crawler is - Tab, below)
+  const NOKEYS = { left: false, right: false, jump: false, walk: false, cart: false };
+  let HK = keys;
   let player = null;
   const settleP = p => { p.px = p.rx = p.x; p.py = p.ry = p.y; p.pvx = p.rvx = p.vx; p.pvy = p.rvy = p.vy; };
-  function hit(x, y) {
-    const x0 = x - PL.w / 2, x1 = x + PL.w / 2 - 0.01, y0 = y - PL.h, y1 = y - 0.01;
+  // a box of w x h (bottom centre x, y) in the obstacles
+  function boxHit(x, y, w, h) {
+    const x0 = x - w / 2, x1 = x + w / 2 - 0.01, y0 = y - h, y1 = y - 0.01;
     for (let yy = y0; yy < y1; yy += 0.9) if (solidAt(x0, yy) || solidAt(x1, yy)) return true;
     for (let xx = x0; xx < x1; xx += 0.9) if (solidAt(xx, y0) || solidAt(xx, y1)) return true;
     return solidAt(x1, y1) || solidAt(x0, y1);
   }
+  const hit = (x, y) => boxHit(x, y, PL.w, PL.h);
   function place(x, y) {
     x = clamp(x, PL.w / 2, W - PL.w / 2);
     let yy = clamp(y, PL.h + 1, H - 1);
@@ -294,7 +289,7 @@
     return null;
   }
   function step(dt) {
-    const p = player, dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const p = player, dir = (HK.right ? 1 : 0) - (HK.left ? 1 : 0);
     p.lock = Math.max(0, p.lock - dt);
     const inp = p.lock > 0 ? 0 : dir;   // (a wall jump: away from the wall for a moment whatever is pressed)
     if (inp) p.face = inp;
@@ -333,11 +328,11 @@
       p.cphi += climbRate(p).f * dt;
       p.vx = sd * base * (1 + (ClimbRhythm.r(p.cphi) - 1) * kA) * cs;
     } else {
-      const target = inp * (keys.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
+      const target = inp * (HK.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
       // (flying off a slope: nothing pressed or pressing on, the speed it had is kept - the inertia)
       const keep = (p.cart && !p.onGround) || (p.slopeAir && !p.onGround && inp * p.vx >= 0 && Math.abs(p.vx) >= Math.abs(target));
       // (on the ground: the speed curves - SpeedCurve, edited in the "Speed curve" card; in the air: constant accA)
-      if (p.lock <= 0 && !keep) p.vx = p.onGround ? SpeedCurve.step(p.vx, target, dt, { run: PL.run, walk: PL.walk }, keys.walk)
+      if (p.lock <= 0 && !keep) p.vx = p.onGround ? SpeedCurve.step(p.vx, target, dt, { run: PL.run, walk: PL.walk }, HK.walk)
         : p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
     }
     p.coyote = p.onGround ? PL.coyote : Math.max(0, p.coyote - dt);
@@ -367,7 +362,7 @@
     }
     // the jump and the double jump follow their height curves (JumpCurve, the "Jump curve" card) down to the take-off's
     // height, gravity after; released early, the rest of the rise shrinks (a lower jump). (A wall jump: ballistic.)
-    if (!keys.jump) { if (p.jc) JumpCurve.release(p.jc, PL.cut); else if (!p.cart && p.vy < -PL.jump * PL.cut) p.vy = -PL.jump * PL.cut; }
+    if (!HK.jump) { if (p.jc) JumpCurve.release(p.jc, PL.cut); else if (!p.cart && p.vy < -PL.jump * PL.cut) p.vy = -PL.jump * PL.cut; }
     const jv = p.jc ? JumpCurve.vy(p.jc, dt) : null;
     if (jv == null) p.jc = null;
     p.vy = jv != null ? jv : Math.min(PL.maxFall, p.vy + PL.grav * dt);
@@ -431,7 +426,7 @@
   // (the walk's at the speed along the ground under her body - the animation's angle there, p.cang -: the physics' is
   // along the slope ahead, from its foot on; walking up to it at 1.4 m/s, that was 2 m/s - the steps 1.8 m long, and the
   // cadence up 15 % at once. The length: of the ground under her body at that speed and rate)
-  const smoothK = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  const smoothK = Rock.actor.math.ease.smooth;
   function climbRate(p) {
     const u = p.cbase / 25, cy = ClimbRhythm.cycle(u, PL.climb / 25, p.croom), kA = p.ckA || 0;
     const vp = Math.min(3, u * Math.cos(p.climb.ang * Math.PI / 180) / Math.cos(Math.min(70, p.cang || 0) * Math.PI / 180));
@@ -654,7 +649,7 @@
     } else if (ACT.mode === 'climb' && p.onGround && !p.climb && ACT.climb.feet) {
       // (moving: also holding a direction - climbing, the speed across is small, and over the top the rhythm's trough
       // was under 0.6 m/s: a frame of the idle, then the gait)
-      const cf = ACT.climb.feet, moving = sp > 15 || keys.right !== keys.left;
+      const cf = ACT.climb.feet, moving = sp > 15 || HK.right !== HK.left;
       if (moving) fromClimb = true;
       ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: moving ? 'gait' : 'idle', T: 0.2 };
       // (moving: the gait from the standing feet, the legs too blended from the climb's - its feet are down the slope,
@@ -853,6 +848,42 @@
     return Rock.actor.project.project(rig, R.fk(rig, styled, opts), { px: PROJ.px, py: PROJ.py, state: ACT.state });
   }
 
+  // ------------------------------------------------------------ THE CRAWLER (the user, 2026-12-15): a second player on the
+  // level - a quadruped robot on four spider legs (Rock.crawler, src/crawler/crawler.js); Tab switches which one the keys
+  // drive. Its legs carry it (the user, 2026-12-15: steerable, from surface to surface where its legs reach - a chimney
+  // too): the keys point the way, its feet find footholds on any surface in reach - a floor, a slope, a wall, a ceiling,
+  // a chimney's two walls - and its body goes where its feet hold it. Space lets go of a wall or a ceiling; with too
+  // little footing it falls under the game's gravity and holds on where its feet meet the level. It does not jump. Its
+  // box (the robot's height and width, Rock.crawler.build) is drawn turned with it. The two do not collide.
+  const CRAWL_STORE = 'playerAnim.crawler.v2';
+  const CRP = { speed: 1.0 * 25, slow: 0.4 * 25, acc: 3 * 25, cling: 180 }, CRP0 = Object.assign({}, CRP);   // u/s, u/s, u/s^2, deg
+  const CRD = Object.assign({}, Rock.crawler.DEFAULT);
+  try { const sv = JSON.parse(localStorage.getItem(CRAWL_STORE));
+    if (sv) { for (const k in CRD) if (typeof (sv.d || {})[k] === 'number') CRD[k] = sv.d[k]; for (const k in CRP) if (typeof (sv.p || {})[k] === 'number') CRP[k] = sv.p[k]; } } catch (e) { /* none */ }
+  let crRig = Rock.crawler.build(CRD), ctl = 'player';
+  const CRA = { state: Rock.crawler.create(), proj: {} };
+  const crW = () => crRig.width * 0.25, crH = () => crRig.height * 0.25, crRide = () => crRig.rideH * 0.25;
+  // placed: out of the obstacles upward, its body at its ride height over the surface below (none: it falls)
+  function crPlace(x, y) {
+    x = clamp(x, crW() / 2, W - crW() / 2);
+    let yy = clamp(y, 1, H - 1);
+    while (yy > 1 && solidAt(x, yy)) yy--;
+    const g = surfaceAt(x, yy, 0, H);
+    Rock.crawler.place(CRA.state, x, g != null ? g - crRide() : yy, 0);
+  }
+  const crSpawn = () => crPlace(130, FLOOR - 1);
+  // a frame: its steps of at most STEP (smooth slowed down too: no step falls between frames)
+  function crAnimate(dt) {
+    const st = CRA.state, cK = ctl === 'crawler';
+    const inp = { ix: cK ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0, iy: cK ? (keys.down ? 1 : 0) - (keys.up ? 1 : 0) : 0, letGo: cK && keys.drop,
+      speed: cK && keys.walk ? CRP.slow : CRP.speed, acc: CRP.acc, cling: CRP.cling, solid: solidAt, px: PROJ.px, py: PROJ.py, g: PL.grav, maxFall: PL.maxFall };
+    if (!st.pose || dt <= 0) Rock.crawler.step(crRig, st, Object.assign(inp, { dt: 0 }));
+    for (let rem = dt; rem > 1e-9; rem -= STEP) Rock.crawler.step(crRig, st, Object.assign(inp, { dt: Math.min(STEP, rem) }));
+    const p = st.pose.pos;
+    if (p[1] > H + 60 || p[1] < -200 || p[0] < -40 || p[0] > W + 40) { crSpawn(); Rock.crawler.step(crRig, st, Object.assign(inp, { dt: 0 })); }
+    return Rock.crawler.project(crRig, st.pose, { px: PROJ.px, py: PROJ.py, state: CRA.proj });
+  }
+
   // ------------------------------------------------------------ view
   const cv = $('#view'), ctx = cv.getContext('2d');
   const cam = { x: 0, y: FLOOR - 220, zoom: 3, follow: true };
@@ -892,7 +923,7 @@
       else { const f = draft.pts[0]; if (draft.pts.length >= 3 && Math.hypot(f[0] - wx, f[1] - wy) * cam.zoom < 10) finishPoly(draft.pts); else draft.pts.push([wx, wy]); }
     } else if (tool === 'erase') {
       for (let i = polys.length - 1; i >= 0; i--) if (inside(polys[i], wx, wy)) { change(polys.filter((_, k) => k !== i)); break; }
-    } else if (tool === 'player') { place(wx, wy); ACT.anchors = null; ACT.mode = 'idle'; }
+    } else if (tool === 'player') { if (ctl === 'crawler') crPlace(wx, wy); else { place(wx, wy); ACT.anchors = null; ACT.mode = 'idle'; } }
   });
   window.addEventListener('mousemove', e => {
     const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, [wx, wy] = toWorld(sx, sy);
@@ -919,8 +950,8 @@
   // ------------------------------------------------------------ buttons
   $('#undo').onclick = () => { if (history.length) { polys = JSON.parse(history.pop()); rasterise(); save(); } };
   $('#reset').onclick = () => change(defaultCourse());
-  if ($('#level')) $('#level').onclick = () => { change(testLevel()); spawn(); cam.follow = true; };
-  if ($('#level2')) $('#level2').onclick = () => { change(obstacleLevel()); spawn(); cam.follow = true; };
+  if ($('#level')) $('#level').onclick = () => { change(testLevel()); spawn(); crSpawn(); cam.follow = true; };
+  if ($('#level2')) $('#level2').onclick = () => { change(obstacleLevel()); spawn(); crSpawn(); cam.follow = true; };
   $('#clear').onclick = () => change([[[0, FLOOR], [W, FLOOR], [W, H], [0, H]]]);
   $('#export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(polys)], { type: 'application/json' })); a.download = 'course.json'; a.click(); };
   $('#import').onclick = () => $('#file').click();
@@ -988,17 +1019,59 @@
     physUI(); }, () => player && player.climb && player.cbase != null ? { phi: player.rcphi, v: Math.abs(player.vx) / Math.cos(player.climb.ang * Math.PI / 180) / M_ } : null,
     Rock.actor.motion.SLOPE.handLead);
   $('#sty').oninput = e => { ACT.styleLevel = +e.target.value; $('#styOut').textContent = (+e.target.value).toFixed(2); };
+  // the Crawler's card: who the keys drive (Tab), its size, limbs, mass and movement; kept in this browser
+  // (the lengths are at size 1: Size scales them all)
+  const CRAWL = [
+    ['d', 'size', 'Size', 0.5, 2, 0.05, 1, '×'], ['d', 'femur', 'Upper leg', 20, 120, 1, 1, 'cm'], ['d', 'tibia', 'Lower leg', 40, 200, 1, 1, 'cm'],
+    ['d', 'bodyLen', 'Body length', 30, 160, 1, 1, 'cm'], ['d', 'bodyWid', 'Body width', 20, 100, 1, 1, 'cm'], ['d', 'mass', 'Mass', 30, 800, 5, 1, 'kg'],
+    ['p', 'speed', 'Walk speed', 0.2, 4, 0.05, M_, 'm/s'], ['p', 'slow', 'Slow (Shift)', 0.1, 2, 0.05, M_, 'm/s'],
+    ['p', 'acc', 'Accel. at 195 kg', 0.5, 15, 0.1, M_, 'm/s²'], ['p', 'cling', 'Clings up to', 10, 180, 5, 1, '°']];
+  const crawlSave = () => { try { localStorage.setItem(CRAWL_STORE, JSON.stringify({ d: CRD, p: CRP })); } catch (e) { /* private mode */ } };
+  function crawlInfo() {
+    const r = crRig, g = Rock.crawler.gaitParams(r, CRP.speed / M_);
+    $('#crawlInfo').innerHTML = 'Height ' + r.height.toFixed(0) + ' cm (' + (r.height / 175).toFixed(2) + '× hers) · width ' + r.width.toFixed(0) + ' cm (' +
+      (r.width / (PL.w * 4)).toFixed(1) + '×) · mass ' + r.mass.toFixed(0) + ' kg (' + (r.mass / 65).toFixed(1) + '×)<br>legs ' + r.f.toFixed(0) + ' + ' + (r.d.tibia * r.s).toFixed(0) +
+      ' cm, hips ' + r.hipH.toFixed(0) + ' cm up · walking ' + (CRP.speed / M_).toFixed(2) + ' m/s: ' + g.gait + ', duty ' + g.duty.toFixed(2) + ', cycle ' + g.T.toFixed(2) + ' s';
+  }
+  // (a new size: the legs carry the body to its new ride height as it goes)
+  function crawlRebuild() { crRig = Rock.crawler.build(CRD); }
+  function crawlUI() {
+    const box = $('#crawl'); if (!box) return; box.innerHTML = '';
+    for (const [o, k, label, lo, hi, st, sc, unit] of CRAWL) {
+      const obj = o === 'd' ? CRD : CRP, row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<span>' + label + '</span><input type="range" min="' + lo + '" max="' + hi + '" step="' + st + '"><span></span>';
+      const inp = row.children[1], out = row.children[2], show = () => { out.textContent = fmt(obj[k] / sc, st) + ' ' + unit; };
+      inp.value = obj[k] / sc; show();
+      inp.oninput = () => { obj[k] = +inp.value * sc; show(); if (o === 'd') crawlRebuild(); crawlInfo(); crawlSave(); };
+      box.appendChild(row);
+    }
+    crawlInfo();
+  }
+  if ($('#crawlReset')) $('#crawlReset').onclick = () => { Object.assign(CRD, Rock.crawler.DEFAULT); Object.assign(CRP, CRP0); try { localStorage.removeItem(CRAWL_STORE); } catch (e) { /* */ } crawlRebuild(); crawlUI(); };
+  function setCtl(c) {
+    ctl = c; HK = c === 'player' ? keys : NOKEYS; cam.follow = true;
+    if ($('#ctlHer')) { $('#ctlHer').classList.toggle('on', c === 'player'); $('#ctlCrawler').classList.toggle('on', c === 'crawler'); }
+  }
+  if ($('#ctlHer')) { $('#ctlHer').onclick = () => setCtl('player'); $('#ctlCrawler').onclick = () => setCtl('crawler'); }
+  crawlUI();
 
   // ------------------------------------------------------------ keyboard
   const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', KeyZ: 'jump', KeyK: 'jump' };
+  // (the Crawler's up and down - along a wall; up is her jump too)
+  const UDMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
   window.addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
-    if (e.code === 'Space') { if (!keys.jump) { keys.jump = true; if (player) player.buf = PL.buffer; } e.preventDefault(); return; }
+    // (Tab: the keys drive the other one - her or the Crawler)
+    if (e.code === 'Tab') { setCtl(ctl === 'player' ? 'crawler' : 'player'); e.preventDefault(); return; }
+    const her = ctl === 'player';
+    if (e.code === 'Space') { keys.drop = true; if (!keys.jump) { keys.jump = true; if (player && her) player.buf = PL.buffer; } e.preventDefault(); return; }
     if (e.key === 'Shift') { keys.walk = true; return; }
-    if (e.code === 'KeyC') { if (!keys.cart && player) player.cartBuf = PL.buffer; keys.cart = true; e.preventDefault(); return; }
+    if (e.code === 'KeyC') { if (!keys.cart && player && her) player.cartBuf = PL.buffer; keys.cart = true; e.preventDefault(); return; }
+    const ud = UDMAP[e.code];
+    if (ud) { keys[ud] = true; e.preventDefault(); if (!KEYMAP[e.code]) { cam.follow = true; return; } }
     const k = KEYMAP[e.code];
-    if (k) { if (k === 'jump' && !keys.jump && player) player.buf = PL.buffer; keys[k] = true; cam.follow = true; e.preventDefault(); return; }
-    if (e.code === 'KeyR') { spawn(); ACT.anchors = null; ACT.mode = 'idle'; }
+    if (k) { if (k === 'jump' && !keys.jump && player && her) player.buf = PL.buffer; keys[k] = true; cam.follow = true; e.preventDefault(); return; }
+    if (e.code === 'KeyR') { if (her) { spawn(); ACT.anchors = null; ACT.mode = 'idle'; } else crSpawn(); }
     else if (e.code === 'Escape') draft = null;
     else if (e.code === 'Enter' && draft && draft.kind === 'poly') finishPoly(draft.pts);
     else if (e.code === 'Backspace' && draft && draft.kind === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; e.preventDefault(); }
@@ -1008,12 +1081,13 @@
     else if (e.code === 'Digit4') setTool('erase'); else if (e.code === 'Digit5') setTool('player');
   });
   window.addEventListener('keyup', e => {
-    if (e.code === 'Space') { keys.jump = false; return; }
+    if (e.code === 'Space') { keys.jump = false; keys.drop = false; return; }
     if (e.key === 'Shift') { keys.walk = false; return; }
     if (e.code === 'KeyC') { keys.cart = false; return; }
+    const ud = UDMAP[e.code]; if (ud) keys[ud] = false;
     const k = KEYMAP[e.code]; if (k) keys[k] = false;
   });
-  window.addEventListener('blur', () => { keys.left = keys.right = keys.jump = keys.walk = keys.cart = false; });
+  window.addEventListener('blur', () => { keys.left = keys.right = keys.jump = keys.walk = keys.cart = keys.up = keys.down = keys.drop = false; });
 
   // ------------------------------------------------------------ loop
   let lastT = 0, acc = 0;
@@ -1029,15 +1103,17 @@
     // the speed - the stride, the lean, a stop - changed in those frames only)
     player.rvx = player.pvx != null ? player.pvx + (player.vx - player.pvx) * a : player.vx; player.rvy = player.pvy != null ? player.pvy + (player.vy - player.pvy) * a : player.vy;
     const vw = cv.width / dpr / cam.zoom, vh = cv.height / dpr / cam.zoom;
-    if (cam.follow) { const k = 1 - Math.exp(-7.7 * real); cam.x += (player.rx - vw / 2 - cam.x) * k; cam.y += (player.ry - PL.h / 2 - vh * 0.6 - cam.y) * k; }
-    const proj = animate(dt);
-    draw(proj);
+    // (the camera follows the one the keys drive)
+    const proj = animate(dt), cproj = crAnimate(dt), cp = CRA.state.pose.pos;
+    const fx = ctl === 'crawler' ? cp[0] : player.rx, fy = ctl === 'crawler' ? cp[1] : player.ry - PL.h / 2;
+    if (cam.follow) { const k = 1 - Math.exp(-7.7 * real); cam.x += (fx - vw / 2 - cam.x) * k; cam.y += (fy - vh * 0.6 - cam.y) * k; }
+    draw(proj, cproj);
     if ($('#speedCard').open) speedEd.draw();
     if ($('#jumpCard').open) jumpEd.draw();
     if ($('#climbCard').open) climbEd.draw();
     requestAnimationFrame(frame);
   }
-  function draw(proj) {
+  function draw(proj, cproj) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#18242c'; ctx.fillRect(0, 0, cv.width, cv.height);
     const s = cam.zoom * dpr;
@@ -1060,16 +1136,30 @@
       const pts = draft.kind === 'rect' ? rect(draft.a[0], draft.a[1], draft.b[0], draft.b[1]) : draft.kind === 'poly' ? draft.pts.concat([mouse]) : draft.pts;
       ctx.moveTo(pts[0][0], pts[0][1]); for (const q of pts) ctx.lineTo(q[0], q[1]); if (draft.kind !== 'poly') ctx.closePath(); ctx.fill(); ctx.stroke();
     }
-    // the player
-    if ($('#box').checked) { ctx.lineWidth = 1 / s; ctx.strokeStyle = '#e8523f'; ctx.strokeRect(player.rx - PL.w / 2, player.ry - PL.h, PL.w, PL.h); }
-    Rock.render.actor.draw(ctx, proj, { light: null, outline: Math.max(0.12, 0.9 / s) });
-    // status
+    // the players: the one the keys drive on top
+    const boxes = $('#box').checked, ol = Math.max(0.12, 0.9 / s);
+    const drawHer = () => { if (boxes) { ctx.lineWidth = 1 / s; ctx.strokeStyle = '#e8523f'; ctx.strokeRect(player.rx - PL.w / 2, player.ry - PL.h, PL.w, PL.h); }
+      Rock.render.actor.draw(ctx, proj, { light: null, outline: ol }); };
+    // (its box turned with it: the surface below it at its ride height)
+    const drawCrawler = () => { if (boxes) { const cp = CRA.state.pose; ctx.save(); ctx.translate(cp.pos[0], cp.pos[1]); ctx.rotate(-cp.pitch); ctx.lineWidth = 1 / s; ctx.strokeStyle = '#4fc3e8';
+        ctx.strokeRect(-crW() / 2, crRide() - crH(), crW(), crH()); ctx.restore(); }
+      Rock.render.actor.draw(ctx, cproj, { light: null, outline: ol, palette: cproj.palette || Rock.crawler.PALETTE }); };
+    if (ctl === 'crawler') { drawHer(); drawCrawler(); } else { drawCrawler(); drawHer(); }
+    // status (of the one the keys drive)
+    if (ctl === 'crawler') {
+      const cp = CRA.state.pose, gp = cp && cp.gp;
+      const ca = Math.cos(cp.pitch), on = ca > 0.7 ? '' : ca < -0.7 ? ' on the ceiling' : ' on a wall';
+      $('#hud').textContent = 'Crawler ' + (cp.speed / 25).toFixed(1) + ' m/s  ' + (cp && cp.air ? 'in the air' : (gp ? gp.gait + ' (duty ' + gp.duty.toFixed(2) + ', cycle ' + gp.T.toFixed(2) + ' s, Fr ' + gp.Fr.toFixed(2) + ')' : '') + on) +
+        '   ' + polys.length + ' obstacles';
+      return;
+    }
     const g = ACT.gait.params;
     $('#hud').textContent = (Math.abs(player.vx) / 25).toFixed(1) + ' m/s  ' + ACT.mode + (ACT.mode === 'gait' && g ? (g.run ? ' (run)' : ' (walk)') : '') +
       (player.onGround ? '' : '  in the air') + '   ' + polys.length + ' obstacles';
   }
 
-  spawn(); setTool('rect');
-  window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, surfaceAt, solidAt, cam, testLevel, obstacleLevel, change };
+  spawn(); crSpawn(); setTool('rect');
+  window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, surfaceAt, solidAt, cam, testLevel, obstacleLevel, change,
+    get crawler() { return CRA.state.pose; }, get crRig() { return crRig; }, crawlerAnim: CRA, crPlace, setCtl, get ctl() { return ctl; }, CRD, CRP, crawlRebuild };
   requestAnimationFrame(frame);
 })();

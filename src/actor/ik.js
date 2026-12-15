@@ -8,6 +8,10 @@
  *   `pole` (a world direction). bendSign: +1 when the middle joint moves to the bones' local +x (the knee), -1 when
  *   it moves to -x (the elbow: the forearm flexes forward, the elbow points back). The target is clamped to the reachable shell. The hinge axis of the lower bone is the
  *   upper bone's local z, as in the rig (knee and elbow flex about z).
+ * reach(H, target, T, L, pole, opt) -> { knee, end, u, pole, dist }: the two-bone geometry alone, any skeleton (her limbs
+ *   through twoBone, the Crawler's legs): from H, bones T and L, the end toward `target` clamped to [opt.dmin, opt.dmax],
+ *   the middle joint toward `pole`; dist the target's distance (unclamped). opt.dirIfNone(), opt.poleIfNone(): the
+ *   reach's direction at the root itself, the pole along the reach.
  * orient(rig, r, id, Rworld) -> the local quaternion that gives bone `id` the world rotation Rworld under its parent
  * fromBasis(x, y, z) -> quaternion of the rotation whose columns are the unit vectors x, y, z
  */
@@ -27,21 +31,28 @@
   const parentR = (rig, r, id) => { const b = rig.by[id]; return b.parentIndex >= 0 ? r.bones[b.parentIndex].R : r.Rw; };
   const orient = (rig, r, id, Rw) => Q.mul(Q.conj(parentR(rig, r, id)), Rw);
 
-  function twoBone(rig, r, upperId, lowerId, target, pole, bendSign) {
-    const bs = bendSign == null ? 1 : bendSign;
-    const S = r.S, up = rig.by[upperId], lo = rig.by[lowerId];
-    const T = V.len(lo.at) * S, L = V.len(lo.to) * S, H = r.by[upperId].p;
+  function reach(H, target, T, L, pole, opt) {
+    const dmin = opt.dmin, dmax = opt.dmax;
     let d = V.sub(target, H), dl = V.len(d);
-    const dmin = Math.abs(T - L) + 1e-4 * S, dmax = (T + L) * (1 - 1e-6);
-    if (dl < 1e-9) { d = Q.rotate(r.by[upperId].R, [0, -1, 0]); dl = dmin; }
+    const dist = dl;
+    if (dl < 1e-9) { d = opt.dirIfNone ? opt.dirIfNone() : [0, -1, 0]; dl = dmin; }
     const u = V.scale(d, 1 / dl);
     dl = Math.max(dmin, Math.min(dmax, dl));
     // the bend plane: the pole made orthogonal to the reach direction
     let pp = V.sub(pole, V.scale(u, V.dot(pole, u)));
-    if (V.len(pp) < 1e-6) pp = Q.rotate(r.by[upperId].R, [1, 0, 0]);
+    if (V.len(pp) < 1e-6) pp = opt.poleIfNone ? opt.poleIfNone() : [1, 0, 0];
     pp = V.norm(pp);
     const cosH = Math.max(-1, Math.min(1, (T * T + dl * dl - L * L) / (2 * T * dl))), sinH = Math.sqrt(1 - cosH * cosH);
-    const K = V.add(H, V.add(V.scale(u, T * cosH), V.scale(pp, T * sinH))), A = V.madd(H, u, dl);
+    return { knee: V.add(H, V.add(V.scale(u, T * cosH), V.scale(pp, T * sinH))), end: V.madd(H, u, dl), u, pole: pp, dist };
+  }
+
+  function twoBone(rig, r, upperId, lowerId, target, pole, bendSign) {
+    const bs = bendSign == null ? 1 : bendSign;
+    const S = r.S, up = rig.by[upperId], lo = rig.by[lowerId];
+    const T = V.len(lo.at) * S, L = V.len(lo.to) * S, H = r.by[upperId].p;
+    const g = reach(H, target, T, L, pole, { dmin: Math.abs(T - L) + 1e-4 * S, dmax: (T + L) * (1 - 1e-6),
+      dirIfNone: () => Q.rotate(r.by[upperId].R, [0, -1, 0]), poleIfNone: () => Q.rotate(r.by[upperId].R, [1, 0, 0]) });
+    const K = g.knee, A = g.end, pp = g.pole;
     // bone frames: local -y along the bone, local x toward the bend side (forward for the knee), z = x cross y; the
     // lower bone keeps the upper bone's z (the hinge axis)
     const yU = V.norm(V.sub(H, K)), pb = V.scale(pp, bs), xU = V.norm(V.sub(pb, V.scale(yU, V.dot(pb, yU)))), zU = V.cross(xU, yU);
@@ -55,6 +66,6 @@
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.ik = { twoBone, orient, fromBasis };
+  Rock.actor.ik = { reach, twoBone, orient, fromBasis };
   (Rock.modules = Rock.modules || {}).actorIk = actorIkModule;
 })(globalThis.Rock = globalThis.Rock || {});

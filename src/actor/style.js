@@ -29,12 +29,8 @@
   const lerpTab = (tab, v) => { if (v <= tab[0][0]) return tab[0][1]; for (let i = 1; i < tab.length; i++) if (v <= tab[i][0]) { const [a, A] = tab[i - 1], [b, B] = tab[i]; return A + (B - A) * (v - a) / (b - a); } return tab[tab.length - 1][1]; };
   const nameOf = id => id.replace(/_[RL]$/, '');
 
-  // one damped spring step (semi-implicit Euler in sub-steps of <= 4 ms)
-  function spring(x, v, target, f, z, dt) {
-    const w = 2 * Math.PI * f, n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
-    for (let i = 0; i < n; i++) { v += (w * w * (target - x) - 2 * z * w * v) * h; x += v * h; }
-    return [x, v];
-  }
+  // one damped spring step at f Hz (Rock.actor.math.spring: semi-implicit Euler in sub-steps of <= 4 ms)
+  const spring = (x, v, target, f, z, dt) => Rock.actor.math.spring(x, v, target, 2 * Math.PI * f, z, dt);
 
   function apply(rig, pose, st, dt, opts) {
     opts = opts || {};

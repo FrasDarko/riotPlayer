@@ -631,3 +631,23 @@ meaningless frames; it should go smoothly from the walk into the climb and back,
 - Open: the gait's foot behind let go in the entry's first frame turns about its tip (the ankle 1.5 cm, the knee 4 cm;
   starting its swing from the drawn pitch instead moved it 4 cm the other way and let a planted foot go mid-climb -
   dropped); the run -> climb animation (the user: next).
+
+**2026-12-15, the Crawler.** The user: a second player, a quadruped robot on 4 spider legs (half her height, three
+times her width and mass; Tab switches the keys; sliders for its size and limbs), in the RIOT ROOTS look (a clockwork
+case of patinated bronze, steel and brass, gears and a blue core, a cradle for her on top, robust clawed legs, simple
+shapes); it walks slopes, walls and ceilings and moves onto a wall or a ceiling where its legs find support; "not a
+collision box crawling with its legs placed by IK": steerable, from surface to surface where its legs reach, through a
+chimney; shared code wherever possible.
+- `src/crawler/crawler.js` (pure): the legs carry the body - footholds by the procedural spiders' casts on any surface
+  in reach, the body the rigid fit of the stance onto the feet (Kabsch) turned toward the contact normals, the drive
+  clipped to two legs' reach (Bretl), the lateral-sequence crawl -> trot (Hildebrand, McGhee & Frank, Griffin,
+  Alexander, Raibert), minimum-jerk swings. A first version with a guide along the surface (`guide.js`) was dropped.
+- Shared: `src/actor/surface.js` (both characters' level questions; the playground's `surfaceAt` is its `line`),
+  `Rock.actor.ik.reach` (behind her `twoBone`), `Rock.actor.math` (`ease`, `spring`, `fit2`),
+  `Rock.actor.project.projector`. Her animation unchanged to the bit (deterministic runs: run, walk, jump, up, hill,
+  cart, the Test level, run at 1/4).
+- The legs' fold: footholds, lifts and swings kept out of the folded leg's reach, a swinging foot moved out in depth;
+  re-aims with hysteresis through two filters (SOURCES, "The Crawler", with the measurements: the Test level 1x 297
+  m/s^2 and no IK miss, 1/10x 573; the room's loop 1 059 and 5.8 cm).
+- Open: the knee at a floor -> wall corner with the leg near folded (1/4x 1 761 m/s^2, the knee turning over the body
+  as the foot passes above the hip); round a slab's end it is slow (~10 s); no jump, no collision with her.

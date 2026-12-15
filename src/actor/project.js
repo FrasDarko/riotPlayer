@@ -18,6 +18,8 @@
  *
  * API (Rock.actor.project): project(rig, fkResult, opts) -> { parts (in draw order), bones2d, toViewer, z0, S }
  *   opts = { px, py, z0, state: {} (keep between frames), hysteresis (world units, default 0.25 = 1 cm) }
+ * projector(px, py, z0) -> { P, lift, toViewer }; depthOrder(parts, state, hysteresis, fixed) -> parts in draw order
+ *   (the Crawler's too); hull(points2d), closest(a, b, c, d)
  */
 (function actorProjectModule(Rock) {
   'use strict';
@@ -46,8 +48,7 @@
   function project(rig, r, opts) {
     opts = opts || {};
     const px = opts.px != null ? opts.px : 0, py = opts.py != null ? opts.py : 0.4, z0 = opts.z0 || 0, S = r.S, D = rig.desc;
-    const P = v => [v[0] + px * (v[2] - z0), v[1] - py * (v[2] - z0)];
-    const toViewer = V.norm([px, -py, -1]);
+    const { P, toViewer } = projector(px, py, z0);
     const at = (id, v) => V.madd(r.by[id].p, Q.rotate(r.by[id].R, v), S);
     // per bone
     const bones2d = r.bones.map(b => {
@@ -144,13 +145,26 @@
     if (bat) { prof('bat_handle', bat, 0, bat.def.split, 'bat'); prof('bat_barrel', bat, bat.def.split, bat.length, 'bat'); }
     if (bot) { prof('bottle', bot, 0, bot.length, 'glass'); cap('rag', bot.end, V.madd(bot.end, bot.dir, bot.def.rag * S), 1.8, 1.5, 'rag'); }
     for (const p of parts) { p.a = P(p.a3); p.b = P(p.b3); p.zm = (p.a3[2] + p.b3[2]) / 2; }
-    // depth order
-    const n = parts.length, idx = {};
-    parts.forEach((p, i) => { idx[p.id] = i; });
-    const st = opts.state || {}, rel = st.rel || {}, H = opts.hysteresis != null ? opts.hysteresis : 0.25, newRel = {};
+    const order = depthOrder(parts, opts.state || {}, opts.hysteresis != null ? opts.hysteresis : 0.25,
+      { 'bat_handle|hand_R': 1, 'bottle|hand_L': 1, 'rag|hand_L': 1, 'head|mohawk': 1 });
+    return { parts: order, bones2d, toViewer, z0, S, com: P(r.com), zRef: r.by.pelvis.p[2], P };
+  }
+  // the depth order of projected parts (screen axis a -> b, 3D axis a3 -> b3, radii ra / rb, mean depth zm; a chain and a
+  // link make neighbours in one limb): farther first where they overlap, the relations kept in st between frames within
+  // H world units of depth; fixed: 'idA|idB' -> A always before B (also the Crawler's, Rock.crawler)
+  // the scene's projection: P (3D -> the drawn 2D), lift (a drawn point at depth z -> its 3D point: where a foot at that
+  // depth stands on the level's profile), toViewer (the unit direction to the viewer)
+  function projector(px, py, z0) {
+    z0 = z0 || 0;
+    return { P: v => [v[0] + px * (v[2] - z0), v[1] - py * (v[2] - z0)], lift: (q, z) => [q[0] - px * (z - z0), q[1] + py * (z - z0), z],
+      toViewer: V.norm([px, -py, -1]) };
+  }
+
+  function depthOrder(parts, st, H, fixed) {
+    const n = parts.length, rel = st.rel || {}, newRel = {};
     const before = Array.from({ length: n }, () => []), indeg = new Array(n).fill(0);
     const edge = (i, j) => { before[i].push(j); indeg[j]++; };   // i drawn before j
-    const fixed = { 'bat_handle|hand_R': 1, 'bottle|hand_L': 1, 'rag|hand_L': 1, 'head|mohawk': 1 };
+    fixed = fixed || {};
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const A = parts[i], B = parts[j], key = A.id + '|' + B.id, rkey = B.id + '|' + A.id;
       if (fixed[key]) { edge(i, j); continue; }
@@ -173,10 +187,10 @@
       done[pick] = true; order.push(parts[pick]);
       for (const j of before[pick]) indeg[j]--;
     }
-    return { parts: order, bones2d, toViewer, z0, S, com: P(r.com), zRef: r.by.pelvis.p[2], P };
+    return order;
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.project = { project, closest, hull };
+  Rock.actor.project = { project, projector, closest, hull, depthOrder };
   (Rock.modules = Rock.modules || {}).actorProject = actorProjectModule;
 })(globalThis.Rock = globalThis.Rock || {});

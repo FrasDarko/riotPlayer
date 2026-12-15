@@ -36,6 +36,10 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     with a sharp top edge, stairs down from a block and a pit. The obstacle level is longer and denser: small and
     middle stairs, a low and a high chimney, pitches of 30 to 70 degrees with ledges, a high hill, a pit with floating
     platforms.
+  - Tab drives the other player, the Crawler (a 195 kg quadruped robot on four spider legs): ← → ↑ ↓ / A D W S point
+    the way it goes (held along a surface it keeps on round its corners; toward a wall it climbs it; up under a chimney
+    it braces in it and climbs), Shift slow, Space lets go of a wall or a ceiling. Its legs carry it on floors, slopes,
+    walls and ceilings, from surface to surface where they reach; sliders for its size, legs and speed.
   - Tools (1-5): Rectangle (drag), Polygon (click the corners; click the first, double-click or Enter to close),
     Freehand (draw an outline), Erase (click an obstacle), Place player (click).
   - Undo (Ctrl+Z), the default course, the test level, the obstacle level, a flat floor, export / import JSON. The course is kept in the browser.
@@ -69,10 +73,12 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 
 ## Layout
 
-- `src/actor/` - pure modules, no DOM (to port to the C++ editor): `math` (vectors, quaternions), `rig` (skeleton,
-  measured body, joint limits, forward kinematics), `ik` (two-bone IK), `motion` (idle, gait, terrain feet), `style`
-  (follow-through, exaggeration), `project` (3D -> 2D parts and depth order), `quality` (smoothness metrics, ramp and
-  terrain scenarios).
+- `src/actor/` - pure modules, no DOM (to port to the C++ editor): `math` (vectors, quaternions, easing, springs, the
+  2D rigid fit), `rig` (skeleton, measured body, joint limits, forward kinematics), `ik` (two-bone IK), `motion` (idle,
+  gait, terrain feet), `style` (follow-through, exaggeration), `project` (3D -> 2D parts and depth order), `quality`
+  (smoothness metrics, ramp and terrain scenarios), `surface` (the level's questions, shared by both characters).
+- `src/crawler/crawler.js` - the second player, the Crawler: a quadruped robot carried by its legs on floors, slopes,
+  walls and ceilings (pure, no DOM).
 - `src/render/actor.js` - Canvas2D drawing of the projected parts.
 - `src/playground.js` - the test course: platformer physics, obstacles, mouse editing, the animated player.
 - `docs/animation/` - plan and hand-over (`PLAN.md`), sources (`SOURCES.md`), research report and notes.

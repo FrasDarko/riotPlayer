@@ -52,7 +52,7 @@
 
   // deterministic hash in [0, 1)
   const h01 = (k, s) => { let x = Math.imul((k | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(s | 0, 0xc2b2ae35); x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; return (x >>> 0) / 4294967296; };
-  const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  const smooth = Rock.actor.math.ease.smooth;
   // the load on the legs over time: a step function between levels, switching once per cycle at a hashed moment
   function weight(t, P, seed) {
     const C = P.interval, lv = i => P.levels[Math.floor(h01(i, seed) * P.levels.length)];
@@ -1550,7 +1550,7 @@
   const SLOPE_IDS = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'].concat(...['R', 'L'].map(s => ['clavicle_', 'upperarm_', 'forearm_', 'hand_'].map(b => b + s)));
   // the quintic minimum-jerk shape (0 -> 1, no speed or acceleration at its ends), the bell (0 at both ends, 1 in the
   // middle, flat at its ends) and the quintic Hermite basis of a start speed (0 at both ends, slope 1 at the start)
-  const mjS = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 - 15 * u + 6 * u * u);
+  const mjS = Rock.actor.math.ease.mj, mjB = Rock.actor.math.ease.bell;
   // a blend of two rotations of a joint in its angles (RIG params: two swing angles and the twist), each within the
   // joint's range first: the ranges are boxes in the angles, the blend stays inside. A blend of the rotations
   // themselves (slerp) of two ~180 deg apart left the range on the way, and the clamp to it (fk) jumped across
@@ -1564,7 +1564,6 @@
     return (A > 0 ? (p[0] / A) ** 2 : 0) + (B > 0 ? (p[1] / B) ** 2 : 0); };
   const blendJ = (bone, a, b, t) => { const R = RIG(), pa = R.clampParams(bone, R.quatToParams(bone, a)), pb = R.clampParams(bone, R.quatToParams(bone, b));
     return R.paramsToQuat(bone, pa.map((v, i) => v + (pb[i] - v) * t)); };
-  const mjB = u => u <= 0 || u >= 1 ? 0 : 64 * u * u * u * (1 - u) * (1 - u) * (1 - u);
   const mjV = u => u <= 0 || u >= 1 ? 0 : u - 6 * u * u * u + 8 * u * u * u * u - 3 * u * u * u * u * u;
   const TIP_F = [20.3, -6.7, 0], HEEL_F = [-6, -6.7, 0];   // the shoe tip and the heel in the foot's frame (cm)
   function slopeStart(rig, st, inp) {

@@ -14,9 +14,9 @@
   button:hover { background: #34474f; }
   button.on { background: #e0a030; color: #1a1a1a; border-color: #e0a030; }
   input[type=range] { width: 130px; }
-  #phys .row { display: grid; grid-template-columns: 104px 1fr 72px; gap: 6px; margin: 2px 0; }
-  #phys .row input { width: 100%; }
-  #phys .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  #phys .row, #crawl .row { display: grid; grid-template-columns: 104px 1fr 72px; gap: 6px; margin: 2px 0; }
+  #phys .row input, #crawl .row input { width: 100%; }
+  #phys .row span:last-child, #crawl .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   summary { cursor: pointer; list-style: none; }
   .bar { max-height: calc(100% - 20px); overflow-y: auto; }
   #hud { position: absolute; right: 12px; top: 10px; background: #1e2a32e8; border: 1px solid #2f3f49; border-radius: 8px; padding: 6px 10px; font: 13px ui-monospace, monospace; }
@@ -34,7 +34,7 @@
       <button data-tool="poly" title="2: click the corners; click the first one, double-click or Enter to close; Backspace removes the last">Polygon</button>
       <button data-tool="free" title="3: draw an outline, it closes itself">Freehand</button>
       <button data-tool="erase" title="4: click an obstacle to remove it">Erase</button>
-      <button data-tool="player" title="5: click to put the player there">Place player</button>
+      <button data-tool="player" title="5: click to put the player the keys drive there (her or the Crawler)">Place player</button>
     </div>
     <div class="row">
       <button id="undo" title="Ctrl+Z">Undo</button>
@@ -60,6 +60,13 @@
       <label><input type="checkbox" id="box"> collision box</label>
     </div>
   </div>
+  <details class="card" id="crawlCard" open>
+    <summary><h3 style="display:inline">Crawler (second player)</h3></summary>
+    <div class="row"><button id="ctlHer" class="on" title="Tab">Drive: her</button><button id="ctlCrawler" title="Tab">Drive: Crawler</button> <span class="help">Tab switches</span></div>
+    <div id="crawl"></div>
+    <div class="row help" id="crawlInfo"></div>
+    <div class="row"><button id="crawlReset">Defaults</button></div>
+  </details>
   <details class="card" id="speedCard" open>
     <summary><h3 style="display:inline">Speed curve</h3></summary>
     <div id="speedCurve"></div>
@@ -80,6 +87,7 @@
   </details>
   <div class="card help">
     ← → or A D: run · hold Shift: walk · ↑ W Z or Space: jump · C: front aerial (test) · R: back to the start<br>
+    Tab: the keys drive the other one - her or the Crawler: ← → ↑ ↓ / A D W S point the way it goes (held along a surface it keeps on round its corners; toward a wall it climbs it; up under a chimney it braces in it and climbs), Shift slow, Space lets go of a wall or a ceiling, R back to the start; it walks floors, slopes, walls and ceilings and goes from surface to surface where its legs reach<br>
     Falling at a wall, press toward it: wall slide · jump from it: wall jump<br>
     Steep ground (40-70°): walks up it in long steps as in crampons - on the steepest the bat's knob stabbed in as a dagger to steady her; over the top on her feet · jump: off it<br>
     Down a slope of 35° or more: keeps her speed - fast over its top she leaves the ground and rolls on down it, slower she slides on her heels, arms out<br>
@@ -90,12 +98,14 @@
 <div id="hud"></div>
 
 <script src="src/actor/math.js"></script>
+<script src="src/actor/surface.js"></script>
 <script src="src/actor/rig.js"></script>
 <script src="src/actor/ik.js"></script>
 <script src="src/actor/motion.js"></script>
 <script src="src/actor/style.js"></script>
 <script src="src/actor/project.js"></script>
 <script src="src/render/actor.js"></script>
+<script src="src/crawler/crawler.js"></script>
 <script src="src/curve.js"></script>
 <script src="src/speedCurve.js"></script>
 <script src="src/jumpCurve.js"></script>

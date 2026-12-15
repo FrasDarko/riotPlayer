@@ -5,7 +5,8 @@ Molotov cocktail (left hand), as a full 3D skeleton projected into the 2D world.
 jumps) comes from the platformer controller; the animation derives everything from it at run time.
 
 Pure modules (port them to the C++ editor): `src/actor/math.js`, `rig.js`, `ik.js`, `motion.js`, `style.js`,
-`project.js`, `quality.js`. Canvas2D drawing: `src/render/actor.js`. Tools: `tools/rig.html` (the rig and its motions)
+`project.js`, `quality.js`, `surface.js`, and the second player, `src/crawler/crawler.js`. Canvas2D drawing:
+`src/render/actor.js`. Tools: `tools/rig.html` (the rig and its motions)
 and `index.html` + `src/playground.js` (a test course with obstacles drawn with the mouse). Plan and hand-over:
 `docs/animation/PLAN.md`; the papers each part uses: `docs/animation/SOURCES.md`; the research: `docs/animation/`.
 
@@ -142,3 +143,27 @@ look; the motions come in later phases. Pure modules (port them): `src/actor/mat
   ground, centre of mass over the feet, weight shifts present. In the app the idle runs on the ground when still and
   fades out with speed.
 
+## The Crawler (the second player)
+
+Tab switches the keys between her and the Crawler: a 195 kg quadruped robot on four sprawled spider legs (half her
+height, three times her width and mass; RIOT ROOTS look: a bronze clockwork case with a blue core and a cradle for her
+on top). `src/crawler/crawler.js` is pure (`build`, `create`, `place`, `step`, `project`); the playground feeds it the
+keys, the level's `solidAt` and the physics' gravity, steps it in fixed steps of at most 1/120 s (exact in slow motion)
+and draws its parts with `Rock.render.actor.draw`. Sources and measurements: `docs/animation/SOURCES.md`, "The Crawler".
+
+- **The legs carry it.** The keys point a way on the screen; the way is latched along the body when near it, so a key
+  held along a surface keeps it going round corners. Each foot finds a foothold on whatever surface its leg reaches
+  (`foothold`: a ray under its place, the line from its hip, an arc about the hip - in reach, in sight of the hip,
+  facing the body, not an edge, no nearer the hip than the folded leg where it comes down). The body's place and roll
+  are the rigid fit of the legs' neutral feet onto the feet's support (`Rock.actor.math.fit2`, Kabsch) turned toward
+  the mean of the contact normals, through a critically damped spring; it goes only as far as two standing legs still
+  reach, slower while the leading feet find nothing; its case is pushed out of the level along the surface's normal.
+  So it walks floors, slopes, walls and ceilings, steps onto a wall or a ceiling where its feet find it, wraps round a
+  ledge's or a slab's end, and braces across a chimney. With fewer than two feet holding it falls under the game's
+  gravity and catches where its feet meet the level; Space lets go of a wall or a ceiling.
+- **Gait.** One clock with the lateral-sequence offsets, the crawl toward the trot by the Froude number, stride by
+  dynamic similarity, the Raibert neutral point, minimum-jerk swings lifted off the surfaces left and reached and over
+  the level between; a leg near folded lifts, a swinging foot near the fold spreads out in depth.
+- **Shared code.** `Rock.actor.surface` (the level's questions: line, along, ray, leave, arc) serves both characters;
+  `Rock.actor.ik.reach` is the two-bone solve behind her `twoBone`; `Rock.actor.math` has the shared easing, the
+  critically damped `spring` and `fit2`; `Rock.actor.project.projector` is the scene's oblique projection.
