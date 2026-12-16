@@ -20,8 +20,9 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     climbed up (not down): from the step onto the slope she leans into it and walks up it in long steps as in crampons
     on ice (front pointing: the soles level, the shoe tips kicked into the slope, the legs long), on the steepest
     (about 60 degrees and more, where her arm reaches the slope) the bat's knob stabbed into it as a dagger held blade
-    down only to steady her (the bat held by the handle, as a batter holds it), the left hand keeping the bottle; once
-    her hands reach the top she goes on over it on her feet. A jump leaves it. Going down
+    down only to steady her (the bat held by the handle, as a batter holds it), and her empty left hand put flat on the
+    slope with the other foot - the hands taking turns as in a crawl; once her hands reach the top she goes on over it on
+    her feet. A jump leaves it. Going down
     ground of 35 degrees or more the inertia carries her and keeps her horizontal speed: fast enough over its top that
     the ground falls away under her (her flight would part from it by 12 cm or more), she leaves it and tucks into a
     roll at once, rolling on down while she is still fast along it (6.8 m/s, a slider); slower she slides on her heels
@@ -35,14 +36,19 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     platform reached with a double jump, the steep ground with a 50 degree slope down its far side, a big hill (8 m)
     with a sharp top edge, stairs down from a block and a pit. The obstacle level is longer and denser: small and
     middle stairs, a low and a high chimney, pitches of 30 to 70 degrees with ledges, a high hill, a pit with floating
-    platforms.
+    platforms. The Crawler level has walls, chimneys and rooms for the Crawler, and her obstacles on the same ground: a
+    house with a trapdoor up to an attic, a well, a wall-jump chimney, a hall of shafts, steep ground, an overhang, a
+    cave with a chimney up out of it, a platform, stairs and a pit.
+  - Her left hand is empty (it used to hold a bottle): it swings freely, holds out for balance on steep ground, lies
+    flat on the steepest slopes and on the wall in a wall slide, its fingers resting half curled. Holding an item is
+    kept for any item (`rig.ITEMS`, `rig.hold`).
   - Tab drives the other player, the Crawler (a 195 kg quadruped robot on four spider legs): ← → ↑ ↓ / A D W S point
     the way it goes (held along a surface it keeps on round its corners; toward a wall it climbs it; up under a chimney
     it braces in it and climbs), Shift slow, Space lets go of a wall or a ceiling. Its legs carry it on floors, slopes,
     walls and ceilings, from surface to surface where they reach; sliders for its size, legs and speed.
   - Tools (1-5): Rectangle (drag), Polygon (click the corners; click the first, double-click or Enter to close),
     Freehand (draw an outline), Erase (click an obstacle), Place player (click).
-  - Undo (Ctrl+Z), the default course, the test level, the obstacle level, a flat floor, export / import JSON. The course is kept in the browser.
+  - Undo (Ctrl+Z), the default course, the test level, the obstacle level, the Crawler level, a flat floor, export / import JSON. The course is kept in the browser.
   - Right or middle drag pans, the wheel zooms; style level, slow motion (¼×, 1/10×), pause.
   - Speed curve: the ground speed over time for run and walk - speed-up `v = V·A(t/Ta)`, cruise `V`, stop
     `v = v₀·D(t/Td)`, A and D cubic Béziers (default: the run's speed-up slow, fast, slow over 0.24 s; the walk's the sprint
@@ -58,8 +64,9 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     (Tc), the peak (when in the step, how sharp), the trough (the speed between pushes) and the swing's start in the
     lanes (the stance share); the lanes show when the feet and the bat swing. Presets Relaxed (the default; the speed's
     default 2 m/s) / Bound / Smooth / Rest step / Even (`src/climbRhythm.js`). The whole body climbs with it:
-    the trunk pumps with each push, shifts over the standing foot and turns with the legs and the reaching bat hand; the
-    bottle arm hangs with the forearm forward and swings and reaches out for balance (`SLOPE.body`, `SLOPE.bottle`).
+    the trunk pumps with each push, shifts over the standing foot and turns with the legs and the reaching hands; the
+    left arm hangs with the forearm forward and swings and reaches out for balance, on the steepest its palm steps on
+    the slope (`SLOPE.body`, `SLOPE.free`, `SLOPE.palm`; with an item in it `SLOPE.carry`).
     The limbs move her, they are not pulled along: the hips stand high enough that a planted foot has room for its
     stance; the steps shorten where the leg's room is smaller (steep ground) and come quicker, so she climbs at the
     speed set (the slider or the average's handle, 0.5-9 m/s); a planted foot or knob leaves its hold before the body

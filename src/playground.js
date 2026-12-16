@@ -13,6 +13,14 @@
   // ------------------------------------------------------------ world and the default course
   const W = 3200, H = 700, FLOOR = 560, RES = 2, STORE = 'playerAnim.course.v2';   // (v2: the climbing section)
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  // the levels' shared pieces: stairs as a pyramid on the floor (n steps of rise x tread up from x0, a top, the same
+  // down); stairs down from a block (its top n x rise up at x0, n steps down to x1); an overhang (a rock rising at a deg
+  // from x0 to a top 2r + t up, its far end at x1 a lip t thick over a hollow round in a half circle of radius r down to
+  // the floor: a ceiling turning into a wall and into the floor)
+  const stairs = (P, x0, n, rise, tread, top) => { for (let i = 0; i < n; i++) P.push(rect(x0 + i * tread, FLOOR - (i + 1) * rise, x0 + 2 * n * tread + top - i * tread, FLOOR - i * rise)); };
+  const stairsDown = (P, x0, n, rise, tread, x1) => { for (let i = 0; i < n; i++) P.push(rect(x0 + i * tread, FLOOR - (n - i) * rise, x1, FLOOR - (n - i - 1) * rise)); P.push(rect(x0, FLOOR - n * rise, x0 + 10, FLOOR)); };
+  const overhang = (x0, a, x1, r, t) => { const h = 2 * r + t, p = [[x0, FLOOR], [x0 + h / Math.tan(a * Math.PI / 180), FLOOR - h], [x1, FLOOR - h], [x1, FLOOR - 2 * r]];
+    for (let k = 1; k <= 32; k++) { const b = Math.PI * k / 32; p.push([x1 - r * Math.sin(b), FLOOR - r - r * Math.cos(b)]); } return p; };
   function defaultCourse() {
     const P = [];
     P.push([[0, FLOOR], [1150, FLOOR], [1150, H], [0, H]]);                     // floor up to the gap
@@ -33,8 +41,7 @@
     const s20 = Math.tan(20 * Math.PI / 180);
     P.push([[1500, FLOOR], [1500 + 40 / s20, FLOOR - 40], [1780, FLOOR - 40], [1780, FLOOR]]);
     // stairs down from nothing: a staircase of 8 steps, 5 u high, 14 u deep
-    for (let i = 0; i < 6; i++) P.push(rect(1900 + i * 14, FLOOR - 30 + i * 5, 2010, FLOOR - 25 + i * 5));
-    P.push(rect(1900, FLOOR - 30, 1910, FLOOR));
+    stairsDown(P, 1900, 6, 5, 14, 2010);
     // STEEP GROUND, climbed on all fours (PL.climbMin..climbMax): 45 deg up 40 u (1.6 m), a ledge, 60 deg up 60 u, a
     // ledge, 68 deg up 40 u to a top and a sheer drop of 140 u (5.6 m: a roll); then a round hill, 56 deg at its steepest
     const t45 = Math.tan(45 * Math.PI / 180), t60 = Math.tan(60 * Math.PI / 180), t68 = Math.tan(68 * Math.PI / 180);
@@ -85,8 +92,7 @@
     for (let k = 0; k <= 30; k++) { const u = k / 30; hill.push([hx + u * hw, F - hh * (1 - Math.cos(Math.PI * u)) / 2]); }
     hill.push([hx + hw + top, F - hh], [hx + hw + top + hh / t(50), F]);
     P.push(hill);
-    for (let i = 0; i < 6; i++) P.push(rect(2600 + i * 14, F - 30 + i * 5, 2720, F - 25 + i * 5));
-    P.push(rect(2600, F - 30, 2610, F));
+    stairsDown(P, 2600, 6, 5, 14, 2720);
     P.push(rect(W - 30, F - 120, W, F));
     return P;
   }
@@ -102,10 +108,8 @@
     P.push([[0, F], [2900, F], [2900, H], [0, H]]);
     P.push([[2900, F + 60], [2980, F + 60], [2980, H], [2900, H]]);
     P.push([[2980, F], [W, F], [W, H], [2980, H]]);
-    // stairs as pyramids: n steps of rise x tread up, a top, the same down
-    const stairs = (x0, n, rise, tread, top) => { for (let i = 0; i < n; i++) P.push(rect(x0 + i * tread, F - (i + 1) * rise, x0 + 2 * n * tread + top - i * tread, F - i * rise)); };
-    stairs(100, 6, 3, 10, 30);          // 12 cm steps, 40 cm deep: 100 - 250
-    stairs(290, 5, 6, 12, 40);          // 24 cm steps, 48 cm deep: 290 - 450
+    stairs(P, 100, 6, 3, 10, 30);       // 12 cm steps, 40 cm deep: 100 - 250
+    stairs(P, 290, 5, 6, 12, 40);       // 24 cm steps, 48 cm deep: 290 - 450
     // the low chimney
     P.push(rect(520, F - 150, 560, F - 56)); P.push(rect(600, F - 170, 650, F));
     // the pitches: up at a, a ledge, down at its far side's angle
@@ -124,6 +128,57 @@
     P.push(hill);
     // the floating platforms over the pit
     P.push(rect(2890, F - 120, 2930, F - 114)); P.push(rect(2990, F - 150, 3040, F - 144));
+    P.push(rect(W - 30, F - 120, W, F));
+    return P;
+  }
+  // THE CRAWLER LEVEL (the user, 2026-12-16: a level with walls, chimneys and rooms to try the Crawler on, with her
+  // elements too). Left to right:
+  //   small stairs (16 cm steps);
+  //   a house: a door (2.08 m) into a room 3.2 m high, 14.4 m long, its far wall solid; a trapdoor (1.6 m) in its
+  //     ceiling up to an attic 2.88 m high, the attic's door out 3.84 m over the floor; the roof's eaves sticking out
+  //     80 cm - the Crawler: up the room's far wall, along its ceiling, up through the trapdoor, out of the attic's door
+  //     and down the house's face; she: through the door, a held jump through the trapdoor, out and down (a roll);
+  //   a well, 2.56 m wide (the Crawler's length and some) and 5 m deep: down its wall, across, up the other (she jumps
+  //     it, or falls in and wall-jumps out);
+  //   the test level's wall-jump chimney: a block hanging 2.24 m over the floor, a tower 1.6 m beyond it, 10 m high -
+  //     the Crawler up the tower's face between the two;
+  //   a hall of shafts against the tower: a block 6.4 m high hanging 1.2 m over the floor - the Crawler under it - with
+  //     two shafts through it, 1.2 and 1.6 m wide (chimneys up from under it, down from its top; she runs over it,
+  //     jumping them, or wall-jumps out of one);
+  //   steep ground: 45 deg up, a ledge, 60 deg up, a top, 50 deg down (her climb and her slide);
+  //   an overhang: a rock 45 deg up (her climb), a top, a lip 96 cm thick 4.56 m up over a hollow round in a half circle
+  //     (r 1.8 m) down to the floor - the Crawler over the lip, along the hollow's ceiling, down its curve onto the
+  //     floor; she drops off the lip;
+  //   a cave: a door into a room 3.6 m high, a chimney 1.6 m wide from its ceiling up to the rock's top, 7.6 m up (the
+  //     Crawler up the room's far wall, along the ceiling and up the chimney; she: a double jump up it);
+  //   a platform 6 m up (a double jump), stairs down from a block, a pit (3.2 m wide, 2.4 m deep: a room without a
+  //     ceiling) and the end wall
+  function crawlerLevel() {
+    const P = [], F = FLOOR, d2r = Math.PI / 180, t = a => Math.tan(a * d2r);
+    P.push(rect(0, F, 956, H)); P.push(rect(956, F + 125, 1020, H)); P.push(rect(1020, F, 2860, H));
+    P.push(rect(2860, F + 60, 2940, H)); P.push(rect(2940, F, W, H));
+    stairs(P, 220, 4, 4, 12, 40);
+    // the house (the walls 20 u thick, the floors 16)
+    P.push(rect(420, F - 184, 860, F - 168));                                       // the roof and its eaves
+    P.push(rect(440, F - 168, 460, F - 52));                                        // the front wall over the door
+    P.push(rect(440, F - 96, 700, F - 80)); P.push(rect(740, F - 96, 840, F - 80));  // the attic's floor, the trapdoor
+    P.push(rect(820, F - 80, 840, F)); P.push(rect(820, F - 168, 840, F - 148));    // the back wall, over the attic's door
+    // the wall-jump chimney
+    P.push(rect(1060, F - 200, 1100, F - 56)); P.push(rect(1140, F - 250, 1190, F));
+    // the hall of shafts
+    P.push(rect(1190, F - 160, 1270, F - 30)); P.push(rect(1300, F - 160, 1390, F - 30)); P.push(rect(1430, F - 160, 1530, F - 30));
+    // steep ground
+    let cx = 1600; const cl = [[cx, F]];
+    cx += 40 / t(45); cl.push([cx, F - 40]); cx += 30; cl.push([cx, F - 40]);
+    cx += 60 / t(60); cl.push([cx, F - 100]); cx += 40; cl.push([cx, F - 100]);
+    cx += 100 / t(50); cl.push([cx, F]);
+    P.push(cl);
+    P.push(overhang(1890, 45, 2044, 45, 24));
+    // the cave
+    P.push(rect(2160, F - 190, 2200, F - 52)); P.push(rect(2200, F - 190, 2280, F - 90)); P.push(rect(2320, F - 190, 2420, F - 90));
+    P.push(rect(2420, F - 190, 2460, F));
+    P.push(rect(2520, F - 150, 2610, F - 138));
+    stairsDown(P, 2650, 6, 5, 14, 2770);
     P.push(rect(W - 30, F - 120, W, F));
     return P;
   }
@@ -315,7 +370,12 @@
       // (walking onto it - the user, 2026-12-15: smoothly, no fighting for balance -: where the ground under her is nearly
       // level the climb is the walk, its speed across the one she came with, its rhythm the walk's - toward the climb's
       // own as the ground under her steepens: kA, the animation's, M.slope's walkA; faster than the climb, as before)
-      if (!wasClimb || p.cbase == null) { p.cbase = Math.max(0, p.vx * sd); p.cin = p.cbase <= PL.climb ? p.cbase : null; p.ckA = 0; p.cang = 0; if (p.cphi == null) p.cphi = 0; }
+      if (!wasClimb || p.cbase == null) { p.cbase = Math.max(0, p.vx * sd); p.ckA = 0; p.cang = 0; if (p.cphi == null) p.cphi = 0; }
+      // (the speed she comes with: the one the keys ask for - the walk's, or above the climb's the climb's -, not the one
+      // she has: starting from a stand at the slope's foot or over its top it was 0, and where the ground under her is
+      // level - kA 0 - the target with it; she stood there pressing the keys - the user, 2026-12-16. Shift let go or
+      // pressed on the slope changes it; the base follows at accG, as on the flat)
+      { const want = HK.walk ? PL.walk : PL.run; p.cin = want <= PL.climb ? want : null; }
       const cs = Math.cos(p.climb.ang * Math.PI / 180), kA = p.ckA || 0;
       let base = p.cbase;
       const tgt = inp === sd ? (p.cin != null ? p.cin / cs + (PL.climb - p.cin / cs) * kA : PL.climb) : 0;
@@ -842,6 +902,11 @@
       pose.j.hand_R = [h[0] + sm.f, h[1] + sm.d, h[2]]; pose.j.forearm_R = [f[0], f[1], f[2] + sm.w];
       if (!(ACT.gripK > 0) && C.every(c => !g[c] && Math.abs(sm[c]) < 0.05)) ACT.gripFree = null;
     }
+    // (an empty hand's fingers: the curl each generator asks for - 1, at rest, when it says nothing - followed over
+    // ~0.08 s, so a hand-over neither flattens nor closes them in one frame - the user, 2026-12-14: no snaps)
+    { const cu = ACT.curl || (ACT.curl = { R: 1, L: 1 }), e = dt > 0 ? 1 - Math.exp(-dt / 0.08) : 1, want = pose.curl || {};
+      for (const s of ['R', 'L']) cu[s] += ((want[s] != null ? want[s] : 1) - cu[s]) * e;
+      pose = Object.assign({}, pose, { curl: { R: cu.R, L: cu.L } }); }
     const styled = Rock.actor.style.apply(rig, pose, ACT.style, dt, { base: stand, level: ACT.styleLevel });
     ACT.prev2 = ACT.lastPose ? { pose: ACT.lastPose, x: ACT.lastX, y: ACT.lastY, dt } : null;   // (the frame before: speeds at a hand-over)
     ACT.lastPose = pose; ACT.lastX = x; ACT.lastY = y;
@@ -952,6 +1017,7 @@
   $('#reset').onclick = () => change(defaultCourse());
   if ($('#level')) $('#level').onclick = () => { change(testLevel()); spawn(); crSpawn(); cam.follow = true; };
   if ($('#level2')) $('#level2').onclick = () => { change(obstacleLevel()); spawn(); crSpawn(); cam.follow = true; };
+  if ($('#level3')) $('#level3').onclick = () => { change(crawlerLevel()); spawn(); crSpawn(); cam.follow = true; };
   $('#clear').onclick = () => change([[[0, FLOOR], [W, FLOOR], [W, H], [0, H]]]);
   $('#export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(polys)], { type: 'application/json' })); a.download = 'course.json'; a.click(); };
   $('#import').onclick = () => $('#file').click();
@@ -1159,7 +1225,7 @@
   }
 
   spawn(); crSpawn(); setTool('rect');
-  window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, surfaceAt, solidAt, cam, testLevel, obstacleLevel, change,
+  window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, surfaceAt, solidAt, cam, testLevel, obstacleLevel, crawlerLevel, change,
     get crawler() { return CRA.state.pose; }, get crRig() { return crRig; }, crawlerAnim: CRA, crPlace, setCtl, get ctl() { return ctl; }, CRD, CRP, crawlRebuild };
   requestAnimationFrame(frame);
 })();

@@ -651,3 +651,37 @@ chimney; shared code wherever possible.
   m/s^2 and no IK miss, 1/10x 573; the room's loop 1 059 and 5.8 cm).
 - Open: the knee at a floor -> wall corner with the leg near folded (1/4x 1 761 m/s^2, the knee turning over the body
   as the foot passes above the hip); round a slab's end it is slow (~10 s); no jump, no collision with her.
+
+**2026-12-16, the Crawler level.** The user: a level with walls, chimneys and rooms to try the Crawler, with elements to
+test her too. `crawlerLevel` (the "Crawler level" button): a house with a trapdoor up to an attic, a 2.56 m well, a
+wall-jump chimney, a hall of shafts, steep ground, an overhang, a cave with a chimney up out of it, a platform, stairs, a
+pit; the level helpers (`rect`, `stairs`, `stairsDown`, `overhang`) shared by the levels. Both pass it (runs per element;
+SOURCES, "Game integration").
+- Open (the Crawler): a swing foot passes through a thin plate (the trapdoor's edge, the eave) - its lift direction is
+  degenerate where the surfaces left and reached face opposite ways; slow at a convex corner (the steep ground's 60 deg
+  top, ~10 s); stuck at a 1.2 m step wall (the stairs-down block's left side).
+
+**2026-12-16, the empty left hand.** The user: no more bottle in her left hand, the hand empty; every calculation and
+adjustment needed; the carrying code kept for generic items.
+- Rig: `ITEMS` / `hold` / `held` (the bottle one of the items), the fingers (`DEFAULT.fingers`, ANSUR II, de Leva; the
+  resting curl after Lee & Jung 2014), `pose.curl`, the fingertip point; the standing wrist extended 16 deg. project.js
+  draws an empty hand open (palm, knuckles, fingers bent by the curl) and any item generically.
+- Motion: the arm's swing share and the thorax yaw from the hands' loads (`GAIT.load`: an empty arm swings freely); the
+  free arm's take-off swing in the air 105 deg; the climb's left arm `SLOPE.carry` (an item) / `SLOPE.free` (empty: off
+  the slope 4 cm, 2.9 Hz) and on the steepest the palm stepping on the slope with the right foot (`SLOPE.palm`, the
+  knob's stepper shared: `handSteps`; `layPalm`; the trunk and clavicle with its reach); the wall slide's planted empty
+  hand flat on the wall (`WALL.palm`); the fingertip in `bodySpheres`; the playground follows the curl over 0.08 s.
+- Slowed down, measured and fixed on the way (SOURCES, "Slope"): soft reach limits (`withinReach`, the knob's too), the
+  palm's arm by `armToWrist`, the climb's surface interpolated between its samples. Her regression set unchanged (run,
+  walk, jump, up, hill, cart, the Test level, run at 1/4); self tests 52 / 53 (the open one as before: the running sole
+  0.32 cm).
+- Open: climbing to the right the far (left) arm 1500-2000 m/s^2 at 1/4 x, 5500 at 1/10 x (the bottle hand had 9600 /
+  60 000; the knob's own 4800-7700 / 15 000-60 000, as before); the entry into the climb from the flat at the foot of a
+  65 deg slope jerks the whole body at 1/4 and 1/10 x (as before).
+
+**2026-12-16, walking to a slope's top.** The user: walking up to the top of a slope she stops and will not walk on. The
+climb's speed she came with (`p.cin`) was the speed she had at the climb's start - 0 from a stand at a slope's foot or
+over its top - and where the ground under her is level the climb's target is that speed: she stood in the climb pressing
+the keys (reproduced: from a stand at the Test level's 45 deg foot she never moved). Now it is the speed the keys ask
+for (the walk's, or above the climb's the climb's). The to-do note of 2026-12-15 (stuck on a hill's far top edge in the
+climb at 0.0 m/s, running) may be the same - not reproduced.

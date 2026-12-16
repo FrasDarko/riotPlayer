@@ -20,13 +20,16 @@
  *   the rest [D] - notes/anthropometry.md sections 3 and 6). A range [0, 0] locks the component (hinges).
  *
  * API (Rock.actor.rig):
- *   DEFAULT                      the descriptor (lengths, masses, joints, props, torso shape)
+ *   DEFAULT                      the descriptor (lengths, masses, joints, props, torso shape, the empty hand's fingers)
+ *   ITEMS, hold(desc, name, hand) -> desc, held(desc, hand) -> prop | null: generic hand-held items (the bottle)
+ *   fingerTip(desc, side, curl) -> an empty hand's fingertip in its frame (cm)
  *   build(desc) -> rig           bones in order with parent index, mirrored left side
  *   paramsToQuat(bone, [a,b,t]), quatToParams(bone, q), clampQuat(bone, q)
  *   POSES                        named test poses { joint: [a, b, t] }
  *   fk(rig, pose, opts) -> { bones: [{ name, side, p, e, R }], by, props, points, com, S, yaw }
  *     pose = { j: { name: [a, b, t] }, q: { name: quat } (optional, overrides j), root: [x, y, z], yaw, breath (0..,
- *            the chest's breathing expansion, drawn by Rock.actor.project) }
+ *            the chest's breathing expansion, drawn by Rock.actor.project), curl { R, L } (an empty hand's fingers:
+ *            1 at rest, 0 flat) }; an empty hand's fingertip is points.fingertip_R / _L
  *     opts = { cheat: { pelvis, chest, head } (degrees toward the viewer), rhythm: true (clavicle follows the arm),
  *              limits: true }
  *   ground(rig, pose, x, y, opts) -> pose with root moved so that the lowest sole point is at world y (at depth 0)
@@ -100,15 +103,23 @@
     // points on bones (own frame, cm): sole contacts, head
     points: { heel: ['foot', [-6, -6.7, 0]], ball: ['toes', [0, -2, 0]], tip: ['toes', [7.9, -2, 0]],
       headCentre: ['head', [1.5, 6.5, 0]] },
-    // props (hand frame, cm): the handle axis runs across the palm near the metacarpal heads, 2.5 cm palmar, tilted 25 deg
-    // towards the forearm [D, notes/anthropometry.md section 8]. Bat: 84 cm, 0.9 kg, gripped on the handle 12 cm from the knob
-    // (the user, 2026-12-14: as a batter does, the knob showing below the fist - not at the very end), balance point 56 cm (Russell 2010 scaled [D]). Bottle: 30 cm, 1 kg, held by the neck 23 cm from the base, rag 8 cm [D].
+    // props: what the hands hold (hand frame, cm): the handle axis runs across the palm near the metacarpal heads, 2.5 cm
+    // palmar, tilted 25 deg towards the forearm [D, notes/anthropometry.md section 8]. Bat: 84 cm, 0.9 kg, gripped on the
+    // handle 12 cm from the knob (the user, 2026-12-14: as a batter does, the knob showing below the fist - not at the very
+    // end), balance point 56 cm (Russell 2010 scaled [D]). The left hand is empty (the user, 2026-12-16: no more bottle in
+    // it); the bottle is one of the ITEMS a hand can hold (hold(), below)
     props: {
       bat: { hand: 'hand_R', grip: [1, -7, -2.5], dir: [0.906, 0.423, 0], length: 84, gripAt: 12, mass: 0.9, com: 56,
-        radii: [[0, 1.7], [3, 1.4], [30, 1.4], [56, 3.1], [84, 3.3]], split: 35 },
-      bottle: { hand: 'hand_L', grip: [1, -7, 2.5], dir: [0.906, 0.423, 0], length: 30, gripAt: 23, mass: 1.0, com: 12,
-        radii: [[0, 3.8], [17, 4.0], [21, 1.9], [30, 1.6]], rag: 8 }
+        radii: [[0, 1.7], [3, 1.4], [30, 1.4], [56, 3.1], [84, 3.3]], split: 35 }
     },
+    // THE EMPTY HAND (the user, 2026-12-16): the palm as the fist's sections up to the knuckles (the hand bone: the wrist
+    // to the third metacarpal's head, 7.9 cm), then the fingers - the middle finger's phalanges 4.5 / 2.6 / 2.1 cm: the
+    // wrist to the fingertip 17.1 cm (de Leva, notes/anthropometry.md 8 [M]), 9.2 beyond the knuckles split 0.49 / 0.28 /
+    // 0.23 [D] - bent by `curl` (pose.curl { R, L }: 1 at rest, 0 flat on a surface) of their resting flexion MCP 25, PIP
+    // 40, DIP 15 deg (at rest the PIP is the most flexed joint of a finger, Lee & Jung 2014 [S, abstract]; the values
+    // [D]); half breadth across the fingers 3.9 -> 3.2 at the tips (hand breadth 8.2, ANSUR II [M]), half thickness 1.1
+    // -> 0.8 [D]
+    fingers: { len: [4.5, 2.6, 2.1], rest: [25, 40, 15], half: [3.9, 3.5, 3.2], thick: [1.1, 0.95, 0.8] },
     // the torso's horizontal cross-sections [bone, centre x, height y in the bone frame, half width, half depth] (cm):
     // hips (buttock level) 37.3 x 24.4, waist (navel) 31.7 x 22.2, bust 28.2 x 25.9, acromia 38.5 wide [M]; the upper
     // chest, the depth at the acromia and the centres [D]; drawn as the hulls of neighbouring sections
@@ -212,10 +223,11 @@
   const sym = o => { const r = {}; for (const k in o) { if (/_X$/.test(k)) { r[k.replace('_X', '_R')] = o[k]; r[k.replace('_X', '_L')] = o[k]; } else r[k] = o[k]; } return r; };
   const POSES = {
     zero: {},
-    stand: sym({ spine1: [2, 0, 0], neck: [-3, 0, 0], head: [3, 0, 0], upperarm_X: [4, 8, 0], forearm_X: [14, 0, 10], hand_X: [0, -5, 0],
-      thigh_X: [3, 3, 0], shank_X: [6, 0, 0], foot_X: [3, 0, 0] }),
+    // (the empty left hand's wrist extended 16 deg, as a resting wrist with the arm hanging - Lee & Jung 2014 [S, abstract])
+    stand: Object.assign(sym({ spine1: [2, 0, 0], neck: [-3, 0, 0], head: [3, 0, 0], upperarm_X: [4, 8, 0], forearm_X: [14, 0, 10], hand_X: [0, -5, 0],
+      thigh_X: [3, 3, 0], shank_X: [6, 0, 0], foot_X: [3, 0, 0] }), { hand_L: [-16, -5, 0] }),
     tpose: sym({ upperarm_X: [0, 90, 0] }),
-    // handedness check: the right arm (bat) raised forward, the left (bottle) down
+    // handedness check: the right arm (bat) raised forward, the left (empty) down
     raiseRight: sym({ upperarm_R: [150, 10, 0], forearm_R: [20, 0, 0], upperarm_L: [5, 8, 0], forearm_L: [20, 0, 0], thigh_X: [3, 3, 0], shank_X: [6, 0, 0], foot_X: [3, 0, 0] }),
     // a running contact-like pose (static, for the projection; phase 2 generates the real gait)
     stride: Object.assign(sym({ spine1: [8, 0, 0], neck: [-6, 0, 0] }), { upperarm_R: [-35, 10, 0], forearm_R: [70, 0, 10], upperarm_L: [45, 8, 0], forearm_L: [85, 0, 10],
@@ -289,7 +301,37 @@
     for (const b of rig.bones) if (b.mass) { M += b.mass; c = V.madd(c, at(b.id, b.com), b.mass); }
     const body = V.scale(c, 1 / M), bodyMass = M;
     for (const k in props) { const pr = props[k]; M += pr.def.mass; c = V.madd(c, V.madd(pr.start, pr.dir, pr.def.com * S), pr.def.mass); }
-    return { bones: out, by, points, props, com: V.scale(c, 1 / M), comBody: body, mass: M, bodyMass, S, yaw, Rw, breath: pose.breath || 0, hairBend: pose.hairBend || 0 };
+    // (an empty hand's fingers: their curl, and the fingertip - the hand's farthest reach - as a point)
+    const curl = {};
+    for (const s of ['R', 'L']) { const id = 'hand_' + s; if (!by[id] || held(rig.desc, id)) continue;
+      curl[s] = pose.curl && pose.curl[s] != null ? pose.curl[s] : 1; points['fingertip_' + s] = at(id, fingerTip(rig.desc, s, curl[s])); }
+    return { bones: out, by, points, props, curl, com: V.scale(c, 1 / M), comBody: body, mass: M, bodyMass, S, yaw, Rw, breath: pose.breath || 0, hairBend: pose.hairBend || 0 };
+  }
+  // HAND-HELD ITEMS (generic, the user 2026-12-16: the bottle's carrying kept for any item): each as held in the right
+  // hand (grip point and axis in the hand frame, cm; length; where it is gripped and its centre of mass, cm from its
+  // start; mass kg; I its own inertia about its centre, kg m^2; radii [cm along it, cm]; the left hand mirrors the grip's
+  // z). hold(desc, name, hand) -> a descriptor with the item in that hand (what it held before let go); held(desc,
+  // hand) -> the prop it holds or null
+  const ITEMS = {
+    // a bottle: 30 cm, 1 kg, held by the neck 23 cm from the base, a rag 8 cm [D]; I as a solid cylinder
+    // m (3 r^2 + h^2) / 12 = 0.0079 kg m^2 (notes/anthropometry.md 8 [D])
+    bottle: { grip: [1, -7, -2.5], dir: [0.906, 0.423, 0], length: 30, gripAt: 23, mass: 1.0, com: 12, I: 0.0079,
+      radii: [[0, 3.8], [17, 4.0], [21, 1.9], [30, 1.6]], rag: 8 }
+  };
+  function hold(desc, name, hand) {
+    const it = ITEMS[name], g = it.grip, props = {};
+    for (const k in desc.props) if (desc.props[k].hand !== hand) props[k] = desc.props[k];
+    props[name] = Object.assign({}, it, { hand, grip: hand === 'hand_L' ? [g[0], g[1], -g[2]] : g.slice() });
+    return Object.assign({}, desc, { props });
+  }
+  function held(desc, hand) { for (const k in desc.props) if (desc.props[k].hand === hand) return desc.props[k]; return null; }
+  // an empty hand's fingertip in the hand's frame (cm), its fingers at `curl` of their resting bend (side s: the palm's
+  // side is -z on the right, +z on the left)
+  function fingerTip(desc, s, curl) {
+    const F = desc.fingers, m = s === 'L' ? 1 : -1;
+    let y = -7.9, z = 0, a = 0;
+    for (let i = 0; i < 3; i++) { a += F.rest[i] * curl * D2R; y -= F.len[i] * Math.cos(a); z += m * F.len[i] * Math.sin(a); }
+    return [0, y, z];
   }
   // the lowest sole point at world y (depth 0 = the walk line's depth)
   function ground(rig, pose, x, y, opts) {
@@ -360,6 +402,6 @@
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.rig = { DEFAULT, build, paramsToQuat, quatToParams, clampParams, clampQuat, POSES, fk, ground, selfTest };
+  Rock.actor.rig = { DEFAULT, build, paramsToQuat, quatToParams, clampParams, clampQuat, POSES, fk, ground, ITEMS, hold, held, fingerTip, selfTest };
   (Rock.modules = Rock.modules || {}).actorRig = actorRigModule;
 })(globalThis.Rock = globalThis.Rock || {});

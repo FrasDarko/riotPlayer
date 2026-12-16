@@ -29,8 +29,11 @@ look; the motions come in later phases. Pure modules (port them): `src/actor/mat
 - **Bones (22) and props.** pelvis, spine1 (lumbar), spine2 (lower thoracic), spine3 (chest, to C7), neck, head; per side
   clavicle, upperarm, forearm, hand, thigh, shank, foot, toes. Lengths and masses: de Leva 1996 female scaled to 175 cm /
   65 kg; the ankle height (7.6 cm) closes the stature. The left side is the mirror image of the right (z → −z; rotations
-  about x and y change sign). Bat (84 cm, 0.9 kg) in the right hand, bottle (30 cm, 1 kg, rag 8 cm) in the left: a grip
-  point and handle axis in the hand frame.
+  about x and y change sign). Bat (84 cm, 0.9 kg) in the right hand: a grip point and handle axis in the hand frame. The
+  left hand is empty (2026-12-16): its fingers (`DEFAULT.fingers`: phalanges 4.5 / 2.6 / 2.1 cm, resting flexion MCP
+  25, PIP 40, DIP 15 deg) bent by `pose.curl { R, L }` (1 at rest, 0 flat), its fingertip a named point (`fingerTip`).
+  Items a hand can hold are generic: `ITEMS` (the bottle: 30 cm, 1 kg, rag 8 cm), `hold(desc, name, hand)` puts one in
+  a hand (mirrored for the left), `held(desc, hand)` says what a hand holds; every generator works on `desc.props`.
 - **Joints.** Unit quaternions. Parameters per joint `[a, b, t]` in degrees: two swing components on named axes and the
   twist about the bone's long axis; `q = exp(swing vector)·twist`. Limits: twist clamped to an interval, the swing to an
   ellipse with one semi-axis per side (`clampQuat`); hinges lock the other components. Ranges: Soucie et al. 2011 female
@@ -43,7 +46,8 @@ look; the motions come in later phases. Pure modules (port them): `src/actor/mat
 - **Projection** (`project`): `(x + px·(z − z0), y − py·(z − z0))`, the scene's projection. Per bone: screen start and
   end, angle, foreshortening, depth and the direction toward the viewer in the bone frame (for choosing drawings later).
   Parts: limb capsules, the torso as the hulls of five cross-sections (so its width follows the yaw), head, ponytail,
-  bat (handle and barrel), bottle, rag. **Depth order:** for every pair of parts that overlap on the screen compare z
+  bat (handle and barrel), any held item (its profile, a rag if it has one), an empty hand (palm, knuckles and the
+  fingers' rings at their joints, bent by the curl). **Depth order:** for every pair of parts that overlap on the screen compare z
   where they overlap (parts sharing a joint: their mean z), farther first, topological sort with ties and cycles broken
   by the mean z, hysteresis of 1 cm against flicker, and fixed relations (a hand over the prop it holds) — McCann &
   Pollard 2009.
@@ -79,8 +83,9 @@ look; the motions come in later phases. Pure modules (port them): `src/actor/mat
   with a +-2.75 deg pitch wave most flexed at mid-stance. Pelvis: the swing side most forward at mid-swing; shoulders
   their own wave +-8.7 deg about 0.2 of a stride behind (Pontzer 2009, loaded arms), the head turning 0.26 x the
   shoulders. Arms: elbow 92 deg (Yegian 2019), flexing as the arm swings forward and opening in the backswing; shoulder
-  range from ~25 deg at a jog to ~108 at 9.5 m/s (sprint data via Macadam 2018); the bottle arm 0.75, the bat arm 0.6
-  of a free arm, the wrist keeping the bat's lean. Acceleration: the trunk leans 1.8 x atan(a / g) (the hips flexed),
+  range from ~25 deg at a jog to ~108 at 9.5 m/s (sprint data via Macadam 2018); an item in a hand cuts its arm's
+  swing by its inertia (1 / (1 + ΔI / 3·0.2 kg m²), ΔI = m·0.44² + I_item: the bottle's 0.75), the bat arm 0.6 of a
+  free arm, the thorax yaw ±11.9 deg free, ±8.75 with both arms loaded (`GAIT.load`), the wrist keeping the bat's lean. Acceleration: the trunk leans 1.8 x atan(a / g) (the hips flexed),
   through a critically damped spring (~0.15 s), the whole trunk at most 30 deg running and 20 walking (a sprint
   start's 49 deg needs the whole body inclined; leaning only the trunk that far looked like folding into the ground);
   braking at most 15 back. The late swing keys move with the stance-scaled contact pose (no lurch onto the contact
@@ -104,7 +109,9 @@ look; the motions come in later phases. Pure modules (port them): `src/actor/mat
   m/s the idle takes over: a foot in the air, or a planted foot more than 20 cm from the standing position, steps
   there (0.28 s steps one after the other), a planted foot close enough stays.
   The facing turns in 3D with the head, neck and chest leading (women's standing turns: head, thorax +20 ms, pelvis
-  +70-105 ms). Then the style layer. In the air the gait holds (phase 3: jumps).
+  +70-105 ms). An empty hand's curl - what each generator asks for, 1 when it says nothing - is followed over 0.08 s,
+  so no hand-over flattens or closes the fingers in a frame. Then the style layer. In the air the gait holds (phase 3:
+  jumps).
 - **Gait robustness (speed changes).** Walking and running are two setups (`modeSetup`) mixed by `st.runK`; the target
   mode changes at a foot contact (hysteresis 2.1 / 1.9 m/s) or at once when the speed leaves a mode's range by 0.4 m/s,
   and the mix follows within one step. Each leg has its own state: a stance ends at toe-off, a swing at contact, the

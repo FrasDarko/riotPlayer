@@ -7,8 +7,9 @@
  * k = (-px, py, 1); the direction toward the viewer is -k / |k| (slightly from above: the viewer sees top faces).
  * PER BONE (bones2d): screen start and end, screen angle, foreshortening (screen length / 3D length), depth, and the
  * direction toward the viewer in the bone's own frame (to choose drawings: profile, three-quarter, front, back).
- * PARTS: the drawable pieces (limb capsules, the torso as the hulls of its cross-sections, head, bat, bottle) with their
- * 3D axis for the depth order.
+ * PARTS: the drawable pieces (limb capsules, the torso as the hulls of its cross-sections, head, the bat, any other
+ * item a hand holds - Rock.actor.rig.ITEMS -, an empty hand's fingers bent by its curl) with their 3D axis for the depth
+ * order.
  * DEPTH ORDER (McCann & Pollard 2009, local layering; the reduction is [D]): for every pair of parts that overlap on the
  * screen, compare z where they overlap (the closest points of their screen axes; parts sharing a joint compare their
  * mean z), draw the farther one first; topological sort of these relations, ties and cycles broken by the mean z (the
@@ -75,6 +76,26 @@
       const rmax = Math.max(...sec.map(x => Math.max(x[1], x[2]) + Math.abs(x[4]))) * S;
       parts.push(Object.assign({ id, type: 'hulls', polys, cols: polys.map(() => col), a3: r.by[id].p, b3: r.by[id].e, ra: rmax, rb: rmax, gr: rmax }, extra));
     };
+    // an EMPTY HAND (rig DEFAULT.fingers): the palm as the fist's sections up to the knuckles, then the fingers' rings
+    // at their joints, each across its phalanx (in the hand's y-z plane), bent by the hand's curl (r.curl)
+    const openHand = s => {
+      const id = 'hand_' + s, F = D.fingers, m = s === 'R' ? 1 : -1, L = V.len(rig.by[id].to), sec = D.limbs.hand.filter(x => x[0] < 1);
+      const c = r.curl && r.curl[s] != null ? r.curl[s] : 1, pm = s === 'L' ? 1 : -1;
+      // (a ring of half breadth hd along x, half thickness hw across the phalanx at the angle a from the hand's axis)
+      const fring = (y, z, hd, hw, a) => { const pts = [], ny = pm * Math.sin(a), nz = Math.cos(a);
+        for (let i = 0; i < 12; i++) { const f = i * Math.PI / 6; pts.push(P(at(id, [hd * Math.cos(f), y + hw * Math.sin(f) * ny, z + hw * Math.sin(f) * nz]))); }
+        return pts; };
+      const rings = sec.map(([t, hd, hw, cx, cz]) => hring(id, cx, -t * L, hw, hd, 0, 0, 1, m * cz));
+      let y = -L, z = 0, a = 0;
+      const k0 = D.limbs.hand.find(x => x[0] === 1) || [1, 4.0, 1.8, 0, 0];
+      rings.push(fring(y, z, k0[1], k0[2], F.rest[0] * c * Math.PI / 360));
+      for (let i = 0; i < 3; i++) { const a1 = a + F.rest[i] * c * Math.PI / 180, a2 = i < 2 ? a1 + F.rest[i + 1] * c * Math.PI / 180 : a1;
+        y -= F.len[i] * Math.cos(a1); z += pm * F.len[i] * Math.sin(a1); a = a1; rings.push(fring(y, z, F.half[i], F.thick[i], (a1 + a2) / 2)); }
+      const polys = [];
+      for (let i = 0; i + 1 < rings.length; i++) polys.push(hull(rings[i].concat(rings[i + 1])));
+      const rmax = 4.2 * S;
+      parts.push({ id, type: 'hulls', polys, cols: polys.map(() => 'skin'), a3: r.by[id].p, b3: r.points['fingertip_' + s] || r.by[id].e, ra: rmax, rb: rmax, gr: rmax, side: s, chain: 'arm' + s, link: 2 });
+    };
     const vring = (bn, x, yc, hw, hh) => { const pts = [];
       for (let i = 0; i < 12; i++) { const f = i * Math.PI / 6; pts.push(P(at(bn, [x, yc + hh * Math.cos(f), hw * Math.sin(f)]))); }
       return pts; };
@@ -121,7 +142,8 @@
       const LB = D.limbs || {}, limbOr = (name, col, link, chain, capFn) => LB[name] ? limb(name, s, col, { side: s, chain: chain + s, link }) : capFn();
       limbOr('upperarm', 'skin', 0, 'arm', () => cap('upperarm_' + s, b('upperarm').p, b('upperarm').e, R.upperarm[0], R.upperarm[1], 'skin', { side: s, chain: 'arm' + s, link: 0 }));
       limbOr('forearm', 'skin', 1, 'arm', () => cap('forearm_' + s, b('forearm').p, b('forearm').e, R.forearm[0], R.forearm[1], 'skin', { side: s, chain: 'arm' + s, link: 1 }));
-      limbOr('hand', 'skin', 2, 'arm', () => cap('hand_' + s, b('hand').p, at('hand_' + s, mz([0, -8.5, -1])), R.hand[0], R.hand[1], 'skin', { side: s, chain: 'arm' + s, link: 2 }));
+      if (D.fingers && LB.hand && !Rock.actor.rig.held(D, 'hand_' + s)) openHand(s);
+      else limbOr('hand', 'skin', 2, 'arm', () => cap('hand_' + s, b('hand').p, at('hand_' + s, mz([0, -8.5, -1])), R.hand[0], R.hand[1], 'skin', { side: s, chain: 'arm' + s, link: 2 }));
       limbOr('thigh', 'pants', 0, 'leg', () => cap('thigh_' + s, b('thigh').p, b('thigh').e, R.thigh[0], R.thigh[1], 'pants', { side: s, chain: 'leg' + s, link: 0 }));
       limbOr('shank', 'pants', 1, 'leg', () => cap('shank_' + s, b('shank').p, b('shank').e, R.shank[0], R.shank[1], 'pants', { side: s, chain: 'leg' + s, link: 1 }));
       // feet: hulls of their vertical sections (the ball section is shared by the foot and the toes)
@@ -141,12 +163,15 @@
       for (const s of [s0].concat(rad.map(x => x[0]).filter(x => x > s0 && x < s1), [s1])) samples.push([V.madd(pr.start, pr.dir, s * S), rAt(s) * S]);
       parts.push({ id, type: 'profile', samples, a3: samples[0][0], b3: samples[samples.length - 1][0], ra: samples[0][1], rb: samples[samples.length - 1][1], col });
     };
-    const bat = r.props.bat, bot = r.props.bottle;
-    if (bat) { prof('bat_handle', bat, 0, bat.def.split, 'bat'); prof('bat_barrel', bat, bat.def.split, bat.length, 'bat'); }
-    if (bot) { prof('bottle', bot, 0, bot.length, 'glass'); cap('rag', bot.end, V.madd(bot.end, bot.dir, bot.def.rag * S), 1.8, 1.5, 'rag'); }
+    // (the bat in two parts; any other item - Rock.actor.rig.ITEMS - as one profile in its colour, `col` or glass, and its
+    // rag if it has one; each drawn under the hand that holds it)
+    const fixed = { 'head|mohawk': 1 };
+    for (const k in r.props) { const pr = r.props[k], hand = pr.def.hand;
+      if (k === 'bat') { prof('bat_handle', pr, 0, pr.def.split, 'bat'); prof('bat_barrel', pr, pr.def.split, pr.length, 'bat'); fixed['bat_handle|' + hand] = 1; continue; }
+      prof(k, pr, 0, pr.length, pr.def.col || 'glass'); fixed[k + '|' + hand] = 1;
+      if (pr.def.rag) { cap(k + '_rag', pr.end, V.madd(pr.end, pr.dir, pr.def.rag * S), 1.8, 1.5, 'rag'); fixed[k + '_rag|' + hand] = 1; } }
     for (const p of parts) { p.a = P(p.a3); p.b = P(p.b3); p.zm = (p.a3[2] + p.b3[2]) / 2; }
-    const order = depthOrder(parts, opts.state || {}, opts.hysteresis != null ? opts.hysteresis : 0.25,
-      { 'bat_handle|hand_R': 1, 'bottle|hand_L': 1, 'rag|hand_L': 1, 'head|mohawk': 1 });
+    const order = depthOrder(parts, opts.state || {}, opts.hysteresis != null ? opts.hysteresis : 0.25, fixed);
     return { parts: order, bones2d, toViewer, z0, S, com: P(r.com), zRef: r.by.pelvis.p[2], P };
   }
   // the depth order of projected parts (screen axis a -> b, 3D axis a3 -> b3, radii ra / rb, mean depth zm; a chain and a
