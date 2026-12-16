@@ -109,6 +109,9 @@ The de Leva female thigh is unusually short (37.2 cm). The report suggests 41–
      four contacts planted on the terrain's surface (foot and arm IK), moved one at a time, the body following. The bat's
      knob stabbed into the slope and the left elbow on it, keeping the bat and the bottle (decision 6b). In (see the status of 2026-12-14, night).
 5. **Combat.** Bat swings on the ground, in the air and while running (upper-body mask), and the bottle throw.
+   - **The bat swing** (the user, 2026-12-16) - in development: `src/actor/swing.js`, see the status of 2026-12-16,
+     the bat swing, and the ball (the Crawler pitches, she hits it, the path a release now would send it on drawn).
+     Next: other things it hits (objects, projectiles) and the automatic aim.
 6. **Look and port.** Final art, shading with the scene's light, a shadow, occlusion by nearer rock (needs terrain depth), and the C++ spec.
 
 Key numbers for phases 2–5 (report, "Component map"):
@@ -685,3 +688,49 @@ over its top - and where the ground under her is level the climb's target is tha
 the keys (reproduced: from a stand at the Test level's 45 deg foot she never moved). Now it is the speed the keys ask
 for (the walk's, or above the climb's the climb's). The to-do note of 2026-12-15 (stuck on a hill's far top edge in the
 climb at 0.0 m/s, running) may be the same - not reproduced.
+
+**2026-12-16, the bat swing.** The user: a big part of the gameplay - objects and projectiles will be hit with it; fluid,
+fast and good to look at; its strength dosed by how long the key is held; in almost every direction; from a stand, a
+walk, a run and a jump. Asked: aimed for now as is easiest to control (an automatic aim later), a strong swing
+two-handed, both charge modes to choose from (held and released / strikes by itself at full charge, like the jump), for
+now the swing and the hit only. `src/actor/swing.js` (SOURCES.md, "The bat swing"): J / X, the arrows aim (none forward,
+up, down, the diagonals; ↑ does not jump then), an overlay after the style layer on idle, gait and air. Six key families
+by aim fitted in simulation (the fitter in the session's scratchpad: the joints' ranges, the bat clear of the body, the
+speed at contact, the arms' error at contact). The arms' solve: least squares of the joints' excess, at most 3600 deg/s,
+Newton-polished, a long frame through the targets on the way (at 60 Hz the search crossed to another answer: the roll
+64 deg in a frame); in the air on the turned body throughout (dropped at the way out: 23 600 m/s^2 at 1/10 x).
+Measured (the self test, 13 checks): a full charge forward 17.9 m/s at the centre of percussion (M&N 19.7), a tap 9.9
+one-handed, the hands 7.8 m/s; at 60 / 120 / 600 frames a second the bat within 0.4 / 0.6 / 0.8 deg of its plan, its
+largest acceleration 427 / 481 / 832 m/s^2; the bat 37 cm clear of the head; every aim on its plan at contact (< 1 deg),
+16.8-22.0 m/s, within 5.6 deg of it all through (the air chop's was 24.6). In the game the centre of percussion's peak
+448 m/s^2 at 1 x.
+- Open: the air chop (↓ in the air) near contact an arm 7.5 deg past its range - 3786 m/s^2 at 1/10 x against 1283 at
+  1 x; straight up, the wind-up's start 2x as sharp at 1/10 x (the arm's roll steps where the solve has slack); at
+  60 Hz straight up the left arm 4.5 deg past its range for a frame at the strike's start (1.4 at 120 Hz).
+
+**2026-12-16, the ball.** The user: at a key the Crawler throws a ball in front of her, with settings (the largest
+distance and so on); its flight drawn; she can hit it when it is near; the strike does not aim - she watches it in the
+air and sends it the way she looks; when it comes where she can hit it, the path with every bounce a release now would
+give is drawn. `src/ball.js` and THE BALL in `src/playground.js` (SOURCES.md, "The ball"): B pitches from the Crawler's
+top to a point ahead of her where she will be (by default where the bat meets it forward, 0.65 m ahead and 0.95 m up -
+higher, a pitch from behind went past above the bat), refused past the largest distance; the Ball card. The hit: the
+barrel swept frame to frame against the ball, once a strike, off along the swing's aim lifted near forward, at
+(1 + q) x the bat's speed + q x the ball's (Nathan 2003). The prediction - in yellow, only while winding up and only when
+a release now would hit - does what the game will do: the next frame's wind-up step and the strike planned from there,
+the ball and she stepped ahead as the game steps them (her physics on a copy of her) and interpolated as drawn.
+Measured, predicted against hit: standing, from ahead 22.2 / 22.2 m/s at (409, 539) / (409, 539), from behind 21.3 /
+21.3 at (413, 535); running 27.9 / 27.9 at (510, 538); in a jump 20.6 / 20.5 at (417, 485). Her head follows the
+nearest ball in the air (`swing.look`): from behind, turned toward the viewer, its height followed; the head's peak
+acceleration with a ball as without one at 1/10 x (428 / 431 m/s^2).
+- Open: the prediction takes the keys as they are - a jump key let go later makes a lower jump than it foresaw (it is
+  redrawn every frame); the ball does not hit the Crawler or her.
+
+**2026-12-16, the seed pod and the meet.** The user: the ball a little bigger - a seed pod; much easier to hit; hittable
+as soon as it is in reach, not only in the ideal place; above it the hit goes up, below it down, continuously; with the
+bat not wound up and the pod near, the path a short press now would give drawn; the paths about ten metres. The pod
+(12 cm, a husk that tumbles); the meet (SOURCES.md, "The meet"): in reach the swing's aim goes to where the pod will be
+met and a strike released early waits at its load for it (up to 0.3 s); the hit against the bat as drawn; the
+prediction for a release or, not wound up, a tap. Release windows (a 16 m pitch at 15 m/s): from ahead 0.80-1.14 s
+(was 1.06-1.14), from behind 0.80-1.10 (was 1.06-1.14); every predicted hit as hit. swing selfTest 13/13.
+- Open: a tap during a swing's fade-out strikes at the old swing's aim (not steered); the prediction of a tap takes the
+  body's frame of this frame for the next one's.

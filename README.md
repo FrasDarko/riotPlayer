@@ -39,6 +39,20 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     platforms. The Crawler level has walls, chimneys and rooms for the Crawler, and her obstacles on the same ground: a
     house with a trapdoor up to an attic, a well, a wall-jump chimney, a hall of shafts, steep ground, an overhang, a
     cave with a chimney up out of it, a platform, stairs and a pit.
+  - J / X swings the bat, standing, walking, running or in the air: hold it to wind up (longer is stronger; from about
+    half a charge the left hand joins the right on the handle, a strong swing two-handed), release it to strike (or, in
+    the Bat swing card's "Like the jump" mode, it strikes by itself at full charge). The arrows held with it aim: none
+    forward (a batter's swing about her vertical axis), ↑ up and ↓ down (an overhead swing, as a serve or a chop), with
+    ← or → the diagonals (↑ does not jump then). The card has the charge time and the strike's tempo; the strike's
+    trail and the contact (the bat's speed there, the charge, one or two hands) are drawn.
+  - B: the Crawler pitches a seed pod in front of her (its flight drawn dashed); she watches it (her head on it). In
+    reach the swing goes to it by itself - aimed where it will be (above the ideal place the hit goes up, below it
+    down), and released early the strike waits at its load (up to 0.3 s) for it; the arrows aim with no pod near. The
+    path a strike would send it on is drawn in yellow with its bounces and the speed, about 10 m of it - winding up a
+    release now's, with the bat not wound up a tap now's - only when it would hit. The Seed pod card sets the
+    distance it pitches from at most, the flight time, the point it pitches to (ahead of her, how high), the pod's
+    size, gravity, bounciness, the bat's efficiency, the lift off the bat, the hit's reach and how long the paths are
+    drawn; it also pitches, clears the pods and hides the paths.
   - Her left hand is empty (it used to hold a bottle): it swings freely, holds out for balance on steep ground, lies
     flat on the steepest slopes and on the wall in a wall slide, its fingers resting half curled. Holding an item is
     kept for any item (`rig.ITEMS`, `rig.hold`).
@@ -82,8 +96,10 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
 
 - `src/actor/` - pure modules, no DOM (to port to the C++ editor): `math` (vectors, quaternions, easing, springs, the
   2D rigid fit), `rig` (skeleton, measured body, joint limits, forward kinematics), `ik` (two-bone IK), `motion` (idle,
-  gait, terrain feet), `style` (follow-through, exaggeration), `project` (3D -> 2D parts and depth order), `quality`
+  gait, terrain feet), `style` (follow-through, exaggeration), `swing` (the bat swing, the head's look), `project` (3D -> 2D parts and depth order), `quality`
   (smoothness metrics, ramp and terrain scenarios), `surface` (the level's questions, shared by both characters).
+- `src/ball.js` - the ball: its flight, bounces and rolling against the level, its path ahead, the pitch, its speed
+  off the bat (pure, no DOM).
 - `src/crawler/crawler.js` - the second player, the Crawler: a quadruped robot carried by its legs on floors, slopes,
   walls and ceilings (pure, no DOM).
 - `src/render/actor.js` - Canvas2D drawing of the projected parts.

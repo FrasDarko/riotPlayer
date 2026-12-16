@@ -250,9 +250,9 @@
     // M.cartwheel (the name of the first try)
     cartH: 45, cartV: 75 };
   const STEP = 1 / 120;
-  const keys = { left: false, right: false, jump: false, walk: false, cart: false, up: false, down: false, drop: false };
+  const keys = { left: false, right: false, jump: false, walk: false, cart: false, up: false, down: false, drop: false, swing: false };
   // (the keys she obeys: all of them while she is the one driven, none while the Crawler is - Tab, below)
-  const NOKEYS = { left: false, right: false, jump: false, walk: false, cart: false };
+  const NOKEYS = { left: false, right: false, jump: false, walk: false, cart: false, swing: false };
   let HK = keys;
   let player = null;
   const settleP = p => { p.px = p.rx = p.x; p.py = p.ry = p.y; p.pvx = p.rvx = p.vx; p.pvy = p.rvy = p.vy; };
@@ -343,8 +343,8 @@
     }
     return null;
   }
-  function step(dt) {
-    const p = player, dir = (HK.right ? 1 : 0) - (HK.left ? 1 : 0);
+  function step(dt, P0) {   // (P0: a copy of her to step instead - the ball's prediction looks ahead with it)
+    const p = P0 || player, dir = (HK.right ? 1 : 0) - (HK.left ? 1 : 0);
     p.lock = Math.max(0, p.lock - dt);
     const inp = p.lock > 0 ? 0 : dir;   // (a wall jump: away from the wall for a moment whatever is pressed)
     if (inp) p.face = inp;
@@ -463,7 +463,7 @@
     // (the speed she goes down with on the ground, smoothed over ~0.03 s - the steps come in whole units)
     p.vyG = p.onGround && was ? (p.vyG || 0) + (Math.max(0, (p.y - y0) / dt) - (p.vyG || 0)) * (1 - Math.exp(-dt / 0.03)) : 0;
     p.x = clamp(p.x, PL.w / 2, W - PL.w / 2);
-    if (p.y > H + 60) spawn();
+    if (p === player && p.y > H + 60) spawn();
   }
 
   // ------------------------------------------------------------ the animated player (as drawPlayer in the demo)
@@ -474,7 +474,7 @@
   const wallSurf = (x, side, reach) => yy => { for (let k = 0; k <= (reach + 2) * 4; k++) { const xx = x + side * (PL.w / 2 - 2 + k * 0.25); if (solidAt(xx, yy)) return xx - side * 0.125; } return null; };
   const residualSpin = pose => { let sp = Rock.actor.motion.spinOf(pose) % (2 * Math.PI); if (Math.abs(sp) > Math.PI) sp -= Math.sign(sp) * 2 * Math.PI;
     if (sp < -Math.PI / 3) sp += 2 * Math.PI; return sp; };
-  const ACT = { rig: null, state: {}, idle: {}, gait: {}, air: {}, roll: {}, wall: {}, climb: {}, slide: {}, cart: {}, style: {}, mode: 'idle', anchors: null, settle: null, yaw: 0, exertion: 0,
+  const ACT = { rig: null, state: {}, idle: {}, gait: {}, air: {}, roll: {}, wall: {}, climb: {}, slide: {}, cart: {}, style: {}, swing: {}, mode: 'idle', anchors: null, settle: null, yaw: 0, exertion: 0,
     cheat: { pelvis: 10, chest: 20, head: 25 }, styleLevel: 0.5, simT: 0 };
   const PROJ = { px: 0, py: 0.4 };
   const LEGS = [].concat(...['R', 'L'].map(s => ['thigh_', 'shank_', 'foot_', 'toes_'].map(b => b + s)));
@@ -487,6 +487,273 @@
   // along the slope ahead, from its foot on; walking up to it at 1.4 m/s, that was 2 m/s - the steps 1.8 m long, and the
   // cadence up 15 % at once. The length: of the ground under her body at that speed and rate)
   const smoothK = Rock.actor.math.ease.smooth;
+  // THE SWING'S KEYS (J or X, held: the charge; released: the strike - or by itself at full charge, 'Like the jump'):
+  // the aim from the arrows held with it (the user, 2026-12-16: the aim will be automatic later - for now the easiest
+  // to steer): none forward, up / down straight up / down, with left or right the diagonals; down on the ground not
+  // into it. (While the swing's key is held, up does not jump.)
+  const SWG_STORE = 'playerAnim.swing.v1', SWG = { mode: 'hold', charge: 0.6, speed: 1, show: true }, SWG0 = Object.assign({}, SWG);
+  try { const sv = JSON.parse(localStorage.getItem(SWG_STORE)); if (sv) for (const k in SWG) if (typeof sv[k] === typeof SWG[k]) SWG[k] = sv[k]; } catch (e) { /* none */ }
+  function swingAim(p) {
+    const A = Rock.actor.swing.SWING.aim, v = (HK.down ? 1 : 0) - (HK.up ? 1 : 0), h = HK.left || HK.right;
+    return v < 0 ? (h ? A.fwdUp : A.up) : v > 0 ? (h ? A.fwdDown : p.onGround ? A.groundDown : A.down) : A.fwd;
+  }
+  // the strike as drawn: the barrel's last positions (world, 3D) for its trail, the contact (where the centre of
+  // percussion was, the aim - the way a hit goes -, the bat's speed there, the charge, one or two hands)
+  const TRAIL = [];
+  let CONTACT = null;
+  function swingTrack(r, ev, dt) {
+    const st = ACT.swing, b = Rock.actor.swing.bat(r), V = Rock.actor.math.V, prev = ACT.copPrev;
+    const v = prev && dt > 0 ? V.len(V.sub(b.cop, prev)) / dt / 25 : ACT.copV || 0;
+    ACT.copPrev = b.cop; ACT.copV = v;
+    for (const e of ev) if (e.kind === 'strike') ACT.strikeN = (ACT.strikeN || 0) + 1;
+    if (st.ph === 'strike' && dt > 0) TRAIL.push({ t: ACT.simT, a: b.hit0, b: b.tip, on: !!st.active, n: ACT.strikeN });
+    while (TRAIL.length && ACT.simT - TRAIL[0].t > 0.14) TRAIL.shift();
+    for (const e of ev) if (e.kind === 'contact') {
+      // (where the centre of percussion was at the contact's instant: back along this frame's way by its share f)
+      const P = st.diag && st.diag.P, dir = P ? Rock.actor.math.Q.rotate(r.Rw, P.a) : [1, 0, 0], f = e.f != null ? Math.max(0, Math.min(1, e.f)) : 1;
+      CONTACT = { t: ACT.simT, at: prev ? V.lerp(prev, b.cop, f) : b.cop, dir, v, c: e.c, two: e.two };
+    }
+  }
+  // what a strike hits this frame: a circle (x, y, radius, u) on the walk line, within `depth` u of it -> { v (m/s), c,
+  // two, dir } or null (for the game's objects later; the barrel swept since the last frame)
+  function swingHit(x, y, rad, depth) {
+    if (!ACT.swing.active || TRAIL.length < 2) return null;
+    const e0 = TRAIL[TRAIL.length - 2], e1 = TRAIL[TRAIL.length - 1], dz = depth != null ? depth : 12;
+    for (let i = 0; i <= 4; i++) for (let k = 0; k <= 6; k++) {
+      const u = i / 4, s = k / 6, A = e0.a.map((q, n) => q + (e1.a[n] - q) * u), B = e0.b.map((q, n) => q + (e1.b[n] - q) * u), P = A.map((q, n) => q + (B[n] - q) * s);
+      if (Math.abs(P[2]) <= dz && Math.hypot(P[0] - x, P[1] - y) <= rad + 0.85) return { v: ACT.copV, c: ACT.swing.cS, two: ACT.swing.two, dir: CONTACT ? CONTACT.dir : null };
+    }
+    return null;
+  }
+  // ------------------------------------------------------------ THE BALL - a seed pod (Rock.ball, src/ball.js; the user,
+  // 2026-12-16): the Crawler pitches a pod in front of her (B) - its flight drawn ahead -; she hits it with the bat
+  // where the barrel, as drawn, covers it in the strike's hitting part. She watches it (her head on it, swing.look);
+  // in reach the swing's aim goes to it (the meet, below: a pod above the ideal place is hit up, below it down,
+  // continuously) and the bat sends it the way of that aim - lifted by `lift` near forward, turned by where on the bat
+  // it was met - at (1 + q) x the bat's speed + q x its own (Nathan 2003). The path a strike would send it on is drawn
+  // with every bounce: winding up a release now's, the swing out a tap now's - the strike the next frames would start
+  // (swing.releasePlan) and the pod stepped together, as the game steps them.
+  const BALL_STORE = 'playerAnim.ball.v1';
+  // (to: `ahead` of her and `high` above her feet - by default where the bat meets it in the strike forward, 0.6-0.7 m
+  // ahead and 0.94 m up: one there from behind her would go by above the bat, it comes along with it [D]; size: the
+  // pod's length, cm - the user, 2026-12-16: a little bigger than a ball)
+  const BLS = { maxDist: 20, T: 1.0, ahead: 0.65, high: 0.95, size: 12, pathLen: 10, g: 9.81, e: 0.55, q: 0.2, lift: 20, reach: 12, show: true }, BLS0 = Object.assign({}, BLS);
+  try { const sv = JSON.parse(localStorage.getItem(BALL_STORE)); if (sv) for (const k in BLS) if (typeof sv[k] === typeof BLS[k]) BLS[k] = sv[k]; } catch (e) { /* none */ }
+  const BALLS = [];
+  let PRED = null, BALLMSG = null;
+  const ballP = () => Object.assign({}, Rock.ball.BALL, { r: BLS.size / 8, g: BLS.g * 25, e: BLS.e, q: BLS.q });
+  const ballRad = () => BLS.size / 8 + 0.83 + BLS.reach * 0.25;   // (the pod's, the barrel's 3.3 cm and the reach)
+  const prj = v => [v[0] + PROJ.px * (v[2] || 0), v[1] - PROJ.py * (v[2] || 0)], D2R = Math.PI / 180;
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v)), wrapA = a => a - 360 * Math.round(a / 360);
+  // the barrel swept between two of its places (3D: a 40 cm off the knob, b the tip) against the pod moving between two
+  // (x, y) on the walk line, as drawn: the barrel's projection (the picture's - what it covers on the screen it hits,
+  // at any depth) no farther than rad from it -> the pod's point there, or null
+  function sweepHit(e0, e1, p0, p1, rad) {
+    const a0 = prj(e0.a), b0 = prj(e0.b), a1 = prj(e1.a), b1 = prj(e1.b);
+    for (let i = 0; i <= 6; i++) {
+      const u = i / 6, Ax = a0[0] + (a1[0] - a0[0]) * u, Ay = a0[1] + (a1[1] - a0[1]) * u, dx = b0[0] + (b1[0] - b0[0]) * u - Ax, dy = b0[1] + (b1[1] - b0[1]) * u - Ay;
+      const bx = p0[0] + (p1[0] - p0[0]) * u, by = p0[1] + (p1[1] - p0[1]) * u, L2 = dx * dx + dy * dy;
+      const k = L2 > 1e-9 ? clampN(((bx - Ax) * dx + (by - Ay) * dy) / L2, 0, 1) : 0;
+      if (Math.hypot(Ax + dx * k - bx, Ay + dy * k - by) <= rad) return [bx, by];
+    }
+    return null;
+  }
+  // the way the bat sends it (world x, y): the swing's aim (deg, in the root's turn Rh) lifted by lift x cos(aim)
+  function launchDir(aim, Rh) {
+    const th = (aim + BLS.lift * Math.cos(aim * D2R)) * D2R, d = Rock.actor.math.Q.rotate(Rh, [Math.cos(th), Math.sin(th), 0]), l = Math.hypot(d[0], d[1]) || 1;
+    return [d[0] / l, d[1] / l];
+  }
+  // her facing in a body's frame (+1 right); the angle (deg, + up, from it) of a point about another, as drawn
+  const faceOf = fr => Rock.actor.math.Q.rotate(fr.Rh, [1, 0, 0])[0] < 0 ? -1 : 1;
+  const angAbout = (p, c, f) => { const P = prj(p), C = prj(c); return Math.atan2(C[1] - P[1], f * (P[0] - C[0])) / D2R; };
+  // the angle a plan's centre of percussion makes about the shoulders at contact (as drawn; the frame's turn alone)
+  const planAng = (plan, fr) => { const F = batFrame(fr, [0, 0], [0, 0]); return angAbout(Rock.actor.swing.planBat(plan, (plan.D || 0) + plan.Tc, F).cop, F.C0, faceOf(fr)); };
+  // the pod off the bat: the plan's aim turned by the angle the hit's point (about the shoulders c) makes against the
+  // plan's contact - met above it, it goes higher; below, lower - at most MEET.lean [D]
+  const hitDir = (plan, fr, hit, c) => launchDir(plan.frame + clampN(wrapA(angAbout([hit[0], hit[1], 0], c, faceOf(fr)) - planAng(plan, fr)), -MEET.lean, MEET.lean), fr.Rh);
+  // the strike hits from its weight on (its bat drawn within a few cm of the plan's)
+  const HIT_W = 0.9;
+  // the bat's speed (m/s) at the centre of percussion t s into a strike plan
+  const planCopV = (plan, t, fr) => { const SW = Rock.actor.swing, V = Rock.actor.math.V; return V.len(V.sub(SW.planBat(plan, t, fr).cop, SW.planBat(plan, Math.max(0, t - STEP), fr).cop)) / STEP / 25; };
+  // B: from the top of the Crawler's body to a point ahead of her at the height set (where she will be T s later)
+  function throwBall() {
+    const cp = CRA.state.pose, a = -cp.pitch, oy = crRide() - crH() - 2, from = [cp.pos[0] - Math.sin(a) * oy, cp.pos[1] + Math.cos(a) * oy];
+    const face = player.face < 0 ? -1 : 1, T = BLS.T, to = [player.x + face * BLS.ahead * 25 + player.vx * T, player.y - BLS.high * 25];
+    const dist = Math.hypot(to[0] - from[0], to[1] - from[1]) / 25;
+    if (dist > BLS.maxDist) { BALLMSG = { t: ACT.simT, text: 'the Crawler is too far: ' + dist.toFixed(1) + ' m (max ' + BLS.maxDist + ' m)' }; return; }
+    const P = ballP(), v = Rock.ball.pitch(from, to, T, P.g), b = Rock.ball.create(from[0], from[1], v[0], v[1]);
+    // (thrown tumbling, 1 turn a second toward her [D])
+    Object.assign(b, { rx: b.x, ry: b.y, rrot: 0, w: (v[0] < 0 ? -1 : 1) * 6.3, kind: 'pitch', path: Rock.ball.path(b, 8, STEP, solidAt, P, 2), pathT0: 0 });
+    BALLS.push(b); while (BALLS.length > 12) BALLS.shift();
+  }
+  function ballsStep(dt) {
+    const P = ballP();
+    for (const b of BALLS) { b.px = b.x; b.py = b.y; b.prot = b.rot || 0; Rock.ball.step(b, dt, solidAt, P); if (b.rest) b.restT = (b.restT || 0) + dt; }
+    for (let i = BALLS.length - 1; i >= 0; i--) { const b = BALLS[i]; if ((b.restT || 0) > 4 || b.x < -100 || b.x > W + 100 || b.y > H + 100 || b.t > 30) BALLS.splice(i, 1); }
+  }
+  // the body's frame for the strike's plan (swing.planBat): moved by d, going at v (u/s; the plan adds v t)
+  const batFrame = (fr, d, v) => Object.assign({}, fr, { v: [v[0], v[1], 0], C0: [fr.C0[0] + d[0], fr.C0[1] + d[1], fr.C0[2]] });
+  // where something stepped at the fixed steps is drawn u steps after the state before its last (the frame's
+  // interpolation: drawn at a between the last two) - its states [x, y, vx, vy] from those two on, the rest made by more()
+  function ahead(s0, s1, more) {
+    const tr = [s0, s1];
+    return u => { while (tr.length < u + 2) tr.push(more()); const i = Math.floor(u), f = u - i, A = tr[i], B = tr[i + 1]; return A.map((q, n) => q + (B[n] - q) * f); };
+  }
+  // THE LOOK-AHEAD (made when first asked, kept while no physics step runs and the keys stay - slowed down most frames
+  // have none): she and each pod where the game will draw them u physics steps after the state before the last (the
+  // frame's interpolation: player.ra, LA.a0), [x, y, vx, vy] - her physics on a copy of her, the keys as they are (a
+  // jump's curve, a landing); the pods stepped as ballsStep steps them
+  let STEPN = 0, LA = null;
+  const keySig = () => Object.keys(HK).map(k => HK[k] ? 1 : 0).join('') + (player.buf > 0 ? 'b' : '');
+  function lookAhead() {
+    const sig = keySig();
+    if (LA && LA.n === STEPN && LA.sig === sig) { LA.a0 = player.ra || 0; return LA; }
+    const pl = player, P = ballP(), tr = new Map(), me = Object.assign({}, pl, { jc: pl.jc && Object.assign({}, pl.jc), slide: pl.slide && Object.assign({}, pl.slide) });
+    const her = ahead([pl.px, pl.py, pl.pvx != null ? pl.pvx : pl.vx, pl.pvy != null ? pl.pvy : pl.vy], [pl.x, pl.y, pl.vx, pl.vy], () => { step(STEP, me); return [me.x, me.y, me.vx, me.vy]; });
+    const ball = b0 => { let t = tr.get(b0);
+      if (!t) { const c = Object.assign({}, b0); t = ahead([b0.px, b0.py, b0.vx, b0.vy], [b0.x, b0.y, b0.vx, b0.vy], () => { Rock.ball.step(c, STEP, solidAt, P); return [c.x, c.y, c.vx, c.vy]; }); tr.set(b0, t); }
+      return t; };
+    return (LA = { n: STEPN, sig, a0: pl.ra || 0, her, ball });
+  }
+  // THE MEET (the user, 2026-12-16: "the ball must be hittable as soon as it is in reach, not only in the ideal place;
+  // above it the hit goes up, below it down - continuously"): with a pod in reach the swing meets it - where and when.
+  // The strike is the one the next frames would start (a release winding up, a tap with the swing out:
+  // swing.releasePlan); the pod and she where the game will have them (lookAhead). When: the strike waits at its load
+  // (swing's D, at most SWING.wait) until the pod is as near her shoulders as the bat's centre of percussion is at
+  // contact - its nearest, if it comes no nearer. Where: the aim whose centre of percussion is at the pod's angle about
+  // her shoulders then, as drawn - found by a few steps from the last frame's (each the angle it missed by), within the
+  // aims (on the ground no lower than the ground's). Faded in by how much farther from her shoulders than the centre of
+  // percussion the pod is at contact (near .. near + fade u: at most the wait would not bring it nearer) and out behind
+  // her (back: deg from her facing); the keys' aim where no pod is. The aim's spring
+  // (SWING.aim.tau) carries it to the bat: no jumps [D]. st: the swing's state before the update asked about; fr: the
+  // body's frame made with her drawn at R0; j0: that update's frame (0 this one's, 1 the next...); keep: the game's own
+  // (its answer the next frame's first guess - a prediction leaves it)
+  const MEET = { near: 8, fade: 24, back: [100, 130], lean: 25, its: 3, look: 0.9 };
+  function meetAim(st, keyAim, inp, h, fr, R0, j0, keep) {
+    const SW = Rock.actor.swing, A = SW.SWING.aim, none = { aim: keyAim, D: 0, k: 0 };
+    if (!fr || !inp.allowed || (st.ph !== 'wind' && st.ph !== 'off') || !BALLS.length) return none;
+    const LA = lookAhead(), f = faceOf(fr), lo = player.onGround ? A.groundDown : A.down, hi = A.up, wait = SW.SWING.wait;
+    // a plan (its strike starting n updates on) against a pod's track - where it is met (within MEET.look s of the plan's
+    // contact): the first time in front of her that it is as far from her shoulders as the plan's centre of percussion
+    // at contact - coming in, or going out (one from behind, over her to the front) -; none in front: nearer than that
+    // already, at once (late), else the first such time behind her (faded out), else its nearest to that. -> the wait
+    // for it (at most the swing's), the pod's angle and the centre of percussion's about her shoulders there, how far
+    // the pod is from there at the contact the wait gives
+    const contact = (plan, n, track) => {
+      const us = LA.a0 + (j0 + n - 1) * h / STEP, Tc = plan.Tc;
+      const geo = T => { const u = us + T / STEP, q = LA.her(u), p = track(u), c = [fr.C0[0] + q[0] - R0[0], fr.C0[1] + q[1] - R0[1], fr.C0[2]], pc = prj(c);
+        return { T, q, p, c, d: Math.hypot(p[0] - pc[0], p[1] - pc[1]) }; };
+      const copAt = (g, D) => SW.planBat(Object.assign({}, plan, { D }), g.T, batFrame(fr, [g.q[0] - R0[0] - g.q[2] * g.T, g.q[1] - R0[1] - g.q[3] * g.T], [g.q[2], g.q[3]])).cop;
+      const g0 = geo(Tc), pc0 = prj(g0.c), cp0 = prj(copAt(g0, 0)), Rc = Math.hypot(cp0[0] - pc0[0], cp0[1] - pc0[1]);
+      const front = g => Math.abs(angAbout([g.p[0], g.p[1], 0], g.c, f)) < MEET.back[0];
+      const gs = [g0]; let Tf = null, Tb = null;
+      for (let i = 1; i * STEP <= MEET.look + 1e-9 && Tf == null; i++) {
+        const a = gs[i - 1], b = geo(Tc + i * STEP); gs.push(b);
+        if ((a.d - Rc) * (b.d - Rc) <= 0 && a.d !== b.d) { const T = a.T + (b.T - a.T) * (a.d - Rc) / (a.d - b.d), g = geo(T);
+          if (front(g)) Tf = T; else if (Tb == null) Tb = T; }
+      }
+      let T = Tf;
+      if (T == null && g0.d <= Rc && gs[1] && gs[1].d <= g0.d) T = Tc;
+      if (T == null) T = Tb;
+      if (T == null) { let bi = 0; for (let i = 1; i < gs.length; i++) if (Math.abs(gs[i].d - Rc) < Math.abs(gs[bi].d - Rc)) bi = i;
+        T = gs[bi].T; const a = gs[bi - 1], b = gs[bi + 1];
+        if (a && b) { const e = g => Math.abs(g.d - Rc), cv = e(a) - 2 * e(gs[bi]) + e(b); if (cv > 1e-9) T += clampN((e(a) - e(b)) / (2 * cv), -0.5, 0.5) * STEP; } }
+      const g = geo(T), D = Math.min(T - Tc, wait), ga = T - Tc > wait ? geo(Tc + wait) : g;
+      return { D, thB: angAbout([g.p[0], g.p[1], 0], g.c, f), thC: angAbout(copAt(g, T - Tc), g.c, f), far: Math.hypot(ga.p[0] - g.p[0], ga.p[1] - g.p[1]) };
+    };
+    let best = none;
+    for (const b of BALLS) {
+      if (b.rest || b.rolling) { if (keep) b.meetA = null; continue; }
+      const track = LA.ball(b);
+      // (secant steps: the contact's angle turns 0.5-1.3 deg a degree of the aim)
+      let al = clampN(b.meetA != null ? b.meetA : st.aim, lo, hi), k = 0, a0 = null, c0 = null;
+      for (let it = 0; it < MEET.its; it++) {
+        const rp = SW.releasePlan(st, inp, h, al);
+        // (a swing fading out strikes at its own aim: nothing to steer)
+        if (!rp || Math.abs(rp.plan.frame - al) > 0.5) { k = 0; break; }
+        const m = contact(rp.plan, rp.n, track);
+        k = (1 - smoothK((m.far - MEET.near) / MEET.fade)) * (1 - smoothK((Math.abs(m.thB) - MEET.back[0]) / (MEET.back[1] - MEET.back[0])));
+        const sl = a0 != null && Math.abs(al - a0) > 0.05 ? clampN((m.thC - c0) / (al - a0), 0.3, 3) : 1;
+        a0 = al; c0 = m.thC;
+        al = clampN(al + wrapA(m.thB - m.thC) / sl, lo, hi);
+      }
+      if (keep) b.meetA = al;
+      if (k > best.k) best = { aim: keyAim + (al - keyAim) * k, D: 0, k, ball: b };
+    }
+    // the wait for the strike the update would start - at the aim its spring will have then
+    if (best.k > 0) { const rp = SW.releasePlan(st, Object.assign({}, inp, { aim: best.aim }), h); if (rp) best.D = contact(rp.plan, rp.n, LA.ball(best.ball)).D * best.k; }
+    return best;
+  }
+  // this frame's hits: the plan's barrel (the drawn one within a few cm of it from HIT_W on) swept since the last frame
+  // - the same strike's - against each pod's way since then; the bat's speed at the hit its plan's with her own speed
+  // in it; the way off it hitDir's
+  function ballsHit() {
+    const st = ACT.swing, SW = Rock.actor.swing, fr = st.diag && st.diag.fr;
+    if (st.ph === 'strike' && fr) {
+      const F = batFrame(fr, [0, 0], [0, 0]), e1 = SW.planBat(st, st.t, F), e0 = ACT.batPrev && ACT.batPrev.n === ACT.strikeN ? ACT.batPrev.e : null;
+      ACT.batPrev = { n: ACT.strikeN, e: e1 };
+      if (e0 && e1.active && st.w >= HIT_W) {
+        const P = ballP(), frv = batFrame(fr, [0, 0], [player.rvx || 0, player.rvy || 0]);
+        for (const b of BALLS) {
+          if (b.hitN === ACT.strikeN) continue;
+          const h = sweepHit(e0, e1, [b.dx != null ? b.dx : b.rx, b.dy != null ? b.dy : b.ry], [b.rx, b.ry], ballRad());
+          if (!h) continue;
+          const v = Rock.ball.exit(planCopV(st, st.t, frv), Math.hypot(b.vx, b.vy) / 25, BLS.q), d = hitDir(st, fr, h, fr.C0);
+          Object.assign(b, { x: h[0], y: h[1], px: h[0], py: h[1], rx: h[0], ry: h[1], vx: d[0] * v * 25, vy: d[1] * v * 25, rolling: false, rest: false, restT: 0,
+            hitN: ACT.strikeN, kind: 'hit', hitV: v, hitT: ACT.simT, w: spinOff(d, v) });
+          b.path = Rock.ball.path(b, 8, STEP, solidAt, P, 30); b.pathT0 = b.t; LA = null;
+        }
+      }
+    } else ACT.batPrev = null;
+    for (const b of BALLS) { b.dx = b.rx; b.dy = b.ry; }
+  }
+  // (off the bat it tumbles: the faster, the quicker - at most 5 turns a second, so it reads as a turn and not a blur [D])
+  const spinOff = (d, v) => (d[0] < 0 ? -1 : 1) * Math.min(31, 2 * v);
+  // where a strike the next frames could start would send a pod - the earliest it would hit: winding up a release in
+  // the next frame, with the swing out a tap (pressed in the next, released in the one after) when a pod is near. As
+  // the game will take it: those frames (as long as this one) on a copy of the state, each with the meet the game will
+  // ask for then (its aim, its wait); from the strike's start frame by frame (update on the copy: its time, its weight)
+  // the plan's barrel swept against the pod where it will be drawn, as ballsHit tests them - she and the pods where the
+  // game will have them (lookAhead)
+  function ballsPredict() {
+    PRED = null;
+    const st = ACT.swing, SW = Rock.actor.swing, fr = st.diag && st.diag.fr, inp = ACT.swingIn, pl = player, R0 = [pl.rx, pl.ry];
+    if ((st.ph !== 'wind' && st.ph !== 'off') || !fr || !inp || !inp.allowed || !BALLS.length) return;
+    if (st.ph === 'off' && !(ACT.meet && ACT.meet.k > 0) && !BALLS.some(b => Math.hypot(b.rx - R0[0], b.ry - R0[1]) < 60)) return;
+    const h = ACT.frameDt > 0 ? ACT.frameDt : STEP, keys = st.ph === 'wind' ? [false] : [true, false], s = Object.assign({}, st);
+    for (let j = 0; j < keys.length; j++) {
+      const mt = meetAim(s, ACT.keyAim, inp, h, fr, R0, j + 1, false);
+      if (keys[j]) s.held = false;
+      SW.update(s, Object.assign({}, inp, { held: keys[j], aim: mt.aim, D: mt.D }), h);
+    }
+    if (s.ph !== 'strike') return;
+    const LA = lookAhead(), P = ballP(), rad = ballRad(), plan = Object.assign({}, s), n0 = keys.length, uOf = n => LA.a0 + n * h / STEP;
+    // the frame n frames on, the strike (n - n0) h s in
+    const frameAt = n => { const q = LA.her(uOf(n)), t = (n - n0) * h; return batFrame(fr, [q[0] - R0[0] - q[2] * t, q[1] - R0[1] - q[3] * t], [q[2], q[3]]); };
+    // (on the ground the strike's first frame shortens its follow-through as pose will: from the body's frame then)
+    if (pl.onGround && (st.airK || 0) < 0.5) SW.groundPlan(plan, frameAt(n0), LA.her(uOf(n0))[1], PROJ);
+    const seq = [], sq = Object.assign({}, plan), inq = Object.assign({}, inp, { held: false });
+    seq[n0] = { t: 0, w: plan.w, F: frameAt(n0) };
+    for (let n = n0 + 1; n < n0 + 600; n++) { SW.update(sq, inq, h); if (sq.ph !== 'strike') break; seq[n] = { t: sq.t, w: sq.w, F: frameAt(n) }; }
+    for (const b0 of BALLS) {
+      const at = LA.ball(b0);
+      let e0 = SW.planBat(plan, 0, seq[n0].F), p0 = at(uOf(n0));
+      for (let n = n0 + 1; seq[n]; n++) {
+        const S1 = seq[n], e1 = SW.planBat(plan, S1.t, S1.F), p1 = at(uOf(n));
+        const hit = e1.active && S1.w >= HIT_W ? sweepHit(e0, e1, p0, p1, rad) : null;
+        if (hit) {
+          if (!PRED || S1.t < PRED.t) {
+            const v = Rock.ball.exit(planCopV(plan, S1.t, S1.F), Math.hypot(p1[2], p1[3]) / 25, BLS.q), c = V3add(S1.F.C0, [S1.F.v[0] * S1.t, S1.F.v[1] * S1.t, 0]);
+            const d = hitDir(plan, fr, hit, c), nb = Rock.ball.create(hit[0], hit[1], d[0] * v * 25, d[1] * v * 25);
+            PRED = { at: hit, t: S1.t, v, D: plan.D, tap: n0 === 2, path: Rock.ball.path(nb, 8, STEP, solidAt, P, 30) };
+          }
+          break;
+        }
+        e0 = e1; p0 = p1;
+      }
+    }
+  }
+  const V3add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   function climbRate(p) {
     const u = p.cbase / 25, cy = ClimbRhythm.cycle(u, PL.climb / 25, p.croom), kA = p.ckA || 0;
     const vp = Math.min(3, u * Math.cos(p.climb.ang * Math.PI / 180) / Math.cos(Math.min(70, p.cang || 0) * Math.PI / 180));
@@ -910,7 +1177,28 @@
     const styled = Rock.actor.style.apply(rig, pose, ACT.style, dt, { base: stand, level: ACT.styleLevel });
     ACT.prev2 = ACT.lastPose ? { pose: ACT.lastPose, x: ACT.lastX, y: ACT.lastY, dt } : null;   // (the frame before: speeds at a hand-over)
     ACT.lastPose = pose; ACT.lastX = x; ACT.lastY = y;
-    return Rock.actor.project.project(rig, R.fk(rig, styled, opts), { px: PROJ.px, py: PROJ.py, state: ACT.state });
+    // THE BAT SWING (Rock.actor.swing; the user, 2026-12-16): an overlay on the generator's pose after the style layer
+    // (its springs, 4-7 Hz, would drag a 0.2 s swing behind them) - where a generator can swing: standing, walking,
+    // running, in the air; elsewhere (a climb, a wall, a roll...) a swing under way fades out
+    const SW = Rock.actor.swing, swOk = ACT.mode === 'idle' || ACT.mode === 'gait' || ACT.mode === 'air';
+    // (the aim: the keys', or with a pod in reach the meet's - the strike this frame's update or the next frames' would
+    // start, from the body's frame of the last frame moved with her)
+    const swIn = { held: !!HK.swing, aim: swingAim(p), allowed: swOk, mode: SWG.mode, charge: SWG.charge, speed: SWG.speed };
+    ACT.keyAim = swIn.aim;
+    ACT.meet = meetAim(ACT.swing, swIn.aim, swIn, dt > 0 ? dt : STEP, ACT.swing.diag && ACT.swing.diag.fr, ACT.frR || [x, y], 0, true);
+    swIn.aim = ACT.meet.aim; swIn.D = ACT.meet.D; ACT.swingIn = swIn; ACT.frameDt = dt;
+    const sev = SW.update(ACT.swing, ACT.swingIn, dt);
+    const swung = SW.pose(rig, ACT.swing, styled, { fo: opts, air: !p.onGround, moving: ACT.mode === 'gait', gripK: ACT.gripK || 0, groundY: p.onGround ? y : null, dt, proj: PROJ, frame: BALLS.length > 0 });
+    if (ACT.swing.diag) ACT.frR = [x, y];
+    // (her head on the ball in the air nearest her, where she can swing - followed in and out over ~0.15 s)
+    let tgt = null, best = BLS.maxDist * 25 * 1.5;
+    for (const b of BALLS) if (!b.rest && !b.rolling) { const dd = Math.hypot(b.rx - x, b.ry - y); if (dd < best) { best = dd; tgt = [b.rx, b.ry, 0]; } }
+    ACT.lookK = (ACT.lookK || 0) + ((swOk && tgt ? 1 : 0) - (ACT.lookK || 0)) * (dt > 0 ? 1 - Math.exp(-dt / 0.15) : 0);
+    const shown = SW.look(rig, swung, swOk ? tgt : null, ACT.lookK, opts, ACT.lookSt || (ACT.lookSt = {}), dt);
+    const rF = R.fk(rig, shown, opts);
+    ACT.shown = shown;
+    swingTrack(rF, sev, dt);
+    return Rock.actor.project.project(rig, rF, { px: PROJ.px, py: PROJ.py, state: ACT.state });
   }
 
   // ------------------------------------------------------------ THE CRAWLER (the user, 2026-12-15): a second player on the
@@ -1120,6 +1408,55 @@
   }
   if ($('#ctlHer')) { $('#ctlHer').onclick = () => setCtl('player'); $('#ctlCrawler').onclick = () => setCtl('crawler'); }
   crawlUI();
+  // the swing's card: how the charge works, its time to full, the strike's tempo, the trail shown; kept in this browser
+  const SWING_UI = [['charge', 'Full charge after', 0.2, 1.5, 0.05, 's'], ['speed', 'Strike tempo', 0.5, 2, 0.05, '×']];
+  const swingSave = () => { try { localStorage.setItem(SWG_STORE, JSON.stringify(SWG)); } catch (e) { /* private mode */ } };
+  function swingUI() {
+    const box = $('#swing'); if (!box) return; box.innerHTML = '';
+    for (const [k, label, lo, hi, st, unit] of SWING_UI) {
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<span>' + label + '</span><input type="range" min="' + lo + '" max="' + hi + '" step="' + st + '"><span></span>';
+      const inp = row.children[1], out = row.children[2], show = () => { out.textContent = fmt(SWG[k], st) + ' ' + unit; };
+      inp.value = SWG[k]; show(); inp.oninput = () => { SWG[k] = +inp.value; show(); swingSave(); };
+      box.appendChild(row);
+    }
+    $('#swHold').classList.toggle('on', SWG.mode === 'hold'); $('#swJump').classList.toggle('on', SWG.mode === 'jump');
+    $('#swShow').checked = SWG.show;
+    $('#swingInfo').innerHTML = SWG.mode === 'hold' ? 'Hold J or X: winds up, stronger the longer (two hands from ~' + Math.round(Rock.actor.swing.SWING.two[1] * 100) + ' %); release: the strike. Held at full it waits.'
+      : 'Press J or X: winds up at once, stronger the longer it is held; release: the strike - at full charge it strikes by itself.';
+  }
+  if ($('#swing')) {
+    $('#swHold').onclick = () => { SWG.mode = 'hold'; swingSave(); swingUI(); }; $('#swJump').onclick = () => { SWG.mode = 'jump'; swingSave(); swingUI(); };
+    $('#swShow').onchange = e => { SWG.show = e.target.checked; swingSave(); };
+    $('#swingReset').onclick = () => { Object.assign(SWG, SWG0); swingSave(); swingUI(); };
+    swingUI();
+  }
+
+  // the pod's card: the pitch (how far the Crawler throws, its flight time, where ahead of her), the pod (its size,
+  // gravity, bounciness) and the hit (the bat's efficiency, the lift, the reach); kept in this browser
+  const BALL_UI = [['maxDist', 'Max distance', 2, 40, 0.5, 'm'], ['T', 'Flight time', 0.4, 2.5, 0.05, 's'], ['ahead', 'Ahead of her', 0.3, 2, 0.05, 'm'],
+    ['high', 'At the height', 0.3, 2.2, 0.05, 'm'], ['size', 'Pod size', 4, 30, 1, 'cm'], ['g', 'Gravity', 1, 30, 0.1, 'm/s²'], ['e', 'Bounciness', 0, 0.95, 0.01, ''], ['q', 'Bat efficiency q', 0, 0.5, 0.01, ''],
+    ['lift', 'Launch lift', -30, 60, 1, '°'], ['reach', 'Hit reach', 0, 40, 1, 'cm'], ['pathLen', 'Paths drawn', 2, 40, 1, 'm']];
+  const ballSave = () => { try { localStorage.setItem(BALL_STORE, JSON.stringify(BLS)); } catch (e) { /* private mode */ } };
+  function ballUI() {
+    const box = $('#ball'); if (!box) return; box.innerHTML = '';
+    for (const [k, label, lo, hi, st, unit] of BALL_UI) {
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<span>' + label + '</span><input type="range" min="' + lo + '" max="' + hi + '" step="' + st + '"><span></span>';
+      const inp = row.children[1], out = row.children[2], show = () => { out.textContent = fmt(BLS[k], st) + (unit ? ' ' + unit : ''); };
+      inp.value = BLS[k]; show(); inp.oninput = () => { BLS[k] = +inp.value; show(); ballSave(); };
+      box.appendChild(row);
+    }
+    $('#ballShow').checked = BLS.show;
+    $('#ballInfo').innerHTML = 'B: the Crawler throws a seed pod from where it is (Tab drives it) to ' + BLS.ahead + ' m ahead of her at ' + BLS.high + ' m, ' + BLS.T + ' s in the air - not from farther than ' + BLS.maxDist +
+      ' m. In reach the swing aims at it by itself (the arrows aim with none near): above the ideal place it goes up, below it down. The yellow path is where a release now sends it (winding up, J / X) - or a tap now, with the bat not wound up. Off the bat at (1 + q) x its speed + q x the pod\'s.';
+  }
+  if ($('#ball')) {
+    $('#ballThrow').onclick = () => throwBall(); $('#ballClear').onclick = () => { BALLS.length = 0; PRED = null; };
+    $('#ballShow').onchange = e => { BLS.show = e.target.checked; ballSave(); };
+    $('#ballReset').onclick = () => { Object.assign(BLS, BLS0); ballSave(); ballUI(); };
+    ballUI();
+  }
 
   // ------------------------------------------------------------ keyboard
   const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', KeyZ: 'jump', KeyK: 'jump' };
@@ -1133,8 +1470,12 @@
     if (e.code === 'Space') { keys.drop = true; if (!keys.jump) { keys.jump = true; if (player && her) player.buf = PL.buffer; } e.preventDefault(); return; }
     if (e.key === 'Shift') { keys.walk = true; return; }
     if (e.code === 'KeyC') { if (!keys.cart && player && her) player.cartBuf = PL.buffer; keys.cart = true; e.preventDefault(); return; }
+    // (the bat swing: J or X held; while it is held up aims instead of jumping)
+    if ((e.code === 'KeyJ' || e.code === 'KeyX') && !e.ctrlKey && !e.metaKey) { keys.swing = true; cam.follow = true; e.preventDefault(); return; }
+    // (B: the Crawler pitches a ball in front of her)
+    if (e.code === 'KeyB' && !e.repeat) { throwBall(); e.preventDefault(); return; }
     const ud = UDMAP[e.code];
-    if (ud) { keys[ud] = true; e.preventDefault(); if (!KEYMAP[e.code]) { cam.follow = true; return; } }
+    if (ud) { keys[ud] = true; e.preventDefault(); if (!KEYMAP[e.code] || (keys.swing && her)) { cam.follow = true; return; } }
     const k = KEYMAP[e.code];
     if (k) { if (k === 'jump' && !keys.jump && player && her) player.buf = PL.buffer; keys[k] = true; cam.follow = true; e.preventDefault(); return; }
     if (e.code === 'KeyR') { if (her) { spawn(); ACT.anchors = null; ACT.mode = 'idle'; } else crSpawn(); }
@@ -1150,10 +1491,11 @@
     if (e.code === 'Space') { keys.jump = false; keys.drop = false; return; }
     if (e.key === 'Shift') { keys.walk = false; return; }
     if (e.code === 'KeyC') { keys.cart = false; return; }
+    if (e.code === 'KeyJ' || e.code === 'KeyX') { keys.swing = false; return; }
     const ud = UDMAP[e.code]; if (ud) keys[ud] = false;
     const k = KEYMAP[e.code]; if (k) keys[k] = false;
   });
-  window.addEventListener('blur', () => { keys.left = keys.right = keys.jump = keys.walk = keys.cart = keys.up = keys.down = keys.drop = false; });
+  window.addEventListener('blur', () => { keys.left = keys.right = keys.jump = keys.walk = keys.cart = keys.up = keys.down = keys.drop = keys.swing = false; });
 
   // ------------------------------------------------------------ loop
   let lastT = 0, acc = 0;
@@ -1161,8 +1503,9 @@
     const real = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0); lastT = t;
     const dt = paused ? 0 : real * rate;
     acc += dt;
-    while (acc >= STEP) { player.px = player.x; player.py = player.y; player.pvx = player.vx; player.pvy = player.vy; player.pcphi = player.cphi; step(STEP); acc -= STEP; }
+    while (acc >= STEP) { player.px = player.x; player.py = player.y; player.pvx = player.vx; player.pvy = player.vy; player.pcphi = player.cphi; step(STEP); ballsStep(STEP); acc -= STEP; STEPN++; }
     const a = acc / STEP; player.ra = a;
+    for (const b of BALLS) { b.rx = b.px + (b.x - b.px) * a; b.ry = b.py + (b.y - b.py) * a; b.rrot = (b.prot != null ? b.prot : b.rot || 0) + ((b.rot || 0) - (b.prot != null ? b.prot : b.rot || 0)) * a; }
     player.rx = player.px + (player.x - player.px) * a; player.ry = player.py + (player.y - player.py) * a;
     player.rcphi = player.pcphi + (player.cphi - player.pcphi) * a;   // (the climb's phase too)
     // (the speed too, between the last two steps: slowed down a step comes every few frames, and the poses that follow
@@ -1171,6 +1514,7 @@
     const vw = cv.width / dpr / cam.zoom, vh = cv.height / dpr / cam.zoom;
     // (the camera follows the one the keys drive)
     const proj = animate(dt), cproj = crAnimate(dt), cp = CRA.state.pose.pos;
+    ballsHit(); ballsPredict();
     const fx = ctl === 'crawler' ? cp[0] : player.rx, fy = ctl === 'crawler' ? cp[1] : player.ry - PL.h / 2;
     if (cam.follow) { const k = 1 - Math.exp(-7.7 * real); cam.x += (fx - vw / 2 - cam.x) * k; cam.y += (fy - vh * 0.6 - cam.y) * k; }
     draw(proj, cproj);
@@ -1178,6 +1522,69 @@
     if ($('#jumpCard').open) jumpEd.draw();
     if ($('#climbCard').open) climbEd.draw();
     requestAnimationFrame(frame);
+  }
+  // the strike drawn: the barrel's trail (the last 0.14 s; its hitting part bright), the contact (a ring at the centre
+  // of percussion, an arrow along the aim as long as the bat was fast, the speed, the charge)
+  function drawSwing(s, what) {
+    const P = v => [v[0] + PROJ.px * v[2], v[1] - PROJ.py * v[2]], now = ACT.simT;
+    if (what === 'trail') {
+      for (let i = 1; i < TRAIL.length; i++) {
+        const e0 = TRAIL[i - 1], e1 = TRAIL[i], age = (now - e1.t) / 0.14, al = Math.max(0, 1 - age) * (e1.on ? 0.55 : 0.22);
+        if (al <= 0.01) continue;
+        const pts = [P(e0.a), P(e0.b), P(e1.b), P(e1.a)];
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const q of pts) ctx.lineTo(q[0], q[1]); ctx.closePath();
+        ctx.fillStyle = e1.on ? 'rgba(255,214,120,' + al.toFixed(3) + ')' : 'rgba(200,225,255,' + al.toFixed(3) + ')'; ctx.fill();
+      }
+      return;
+    }
+    if (!CONTACT || now - CONTACT.t > 0.35) return;
+    const k = (now - CONTACT.t) / 0.35, c = P(CONTACT.at), d = CONTACT.dir, L = CONTACT.v * 1.2;
+    ctx.lineWidth = 1.5 / s; ctx.strokeStyle = 'rgba(255,240,180,' + (1 - k).toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(c[0], c[1], 2 + 6 * k, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0] + d[0] * L, c[1] + d[1] * L); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,240,180,' + (1 - k).toFixed(3) + ')'; ctx.font = (11 / s) + 'px system-ui';
+    ctx.fillText(CONTACT.v.toFixed(1) + ' m/s · ' + Math.round(CONTACT.c * 100) + ' % · ' + (CONTACT.two ? 'two hands' : 'one hand'), c[0] + 3, c[1] - 4);
+  }
+  // the pods; their paths ahead (a pitch's flight, a hit's way, dashed) and a release or a tap now's (bright, its bounces
+  // ringed, the bat's meeting point and the speed off it)
+  function drawBalls(s) {
+    // the pod no smaller on screen than 3 px (a 12 cm pod is 1.5 px at the zoom out)
+    // (a path drawn no longer than BLS.pathLen m from where the pod is - the user, 2026-12-16: about ten metres; line
+    // gives the last point it drew, rings the bounces before it)
+    const r = Math.max(BLS.size / 8, 3 * dpr / s), Lmax = BLS.pathLen * 25;
+    const line = (pts, i0, from) => { ctx.beginPath(); ctx.moveTo(from[0], from[1]); let L = 0, q = from, i = i0;
+      for (; i < pts.length; i++) { const dl = Math.hypot(pts[i][0] - q[0], pts[i][1] - q[1]);
+        if (L + dl > Lmax) { const k = (Lmax - L) / dl; ctx.lineTo(q[0] + (pts[i][0] - q[0]) * k, q[1] + (pts[i][1] - q[1]) * k); break; }
+        L += dl; ctx.lineTo(pts[i][0], pts[i][1]); q = pts[i]; }
+      ctx.stroke(); return i; };
+    const rings = (bs, i0, i1, col) => { ctx.strokeStyle = col; for (const q of bs) if (q[2] == null || (q[2] >= i0 && q[2] < i1)) { ctx.beginPath(); ctx.arc(q[0], q[1], 2.2 / s * 1.5, 0, 2 * Math.PI); ctx.stroke(); } };
+    if (BLS.show) {
+      ctx.lineWidth = 1.2 / s; ctx.setLineDash([3 / s, 3 / s]);
+      for (const b of BALLS) { if (!b.path || b.rest) continue; const i0 = Math.max(1, Math.round((b.t - (b.pathT0 || 0)) / STEP) + 1); if (i0 >= b.path.pts.length) continue;
+        const col = b.kind === 'hit' ? 'rgba(255,200,120,0.6)' : 'rgba(170,220,255,0.6)'; ctx.strokeStyle = col; const i1 = line(b.path.pts, i0, [b.rx, b.ry]); ctx.setLineDash([]); rings(b.path.bounces, i0, i1, col); ctx.setLineDash([3 / s, 3 / s]); }
+      ctx.setLineDash([]);
+      if (PRED) {
+        ctx.lineWidth = 1.6 / s; ctx.strokeStyle = 'rgba(255,232,90,0.9)'; ctx.setLineDash([5 / s, 3 / s]); const i1 = line(PRED.path.pts, 1, PRED.at); ctx.setLineDash([]);
+        rings(PRED.path.bounces, 0, i1, 'rgba(255,232,90,0.9)');
+        ctx.beginPath(); ctx.arc(PRED.at[0], PRED.at[1], 3.5 / s * 1.5, 0, 2 * Math.PI); ctx.stroke();
+        // the label above the hit, on a dark ground so the path under it stays apart
+        const nb = PRED.path.bounces.filter(q => q[2] < i1).length, px = dpr / s, txt = (PRED.tap ? 'tap now: ' : 'release now: ') + PRED.v.toFixed(1) + ' m/s, ' + nb + (nb === 1 ? ' bounce' : ' bounces');
+        ctx.font = (11 * px) + 'px system-ui'; const tw = ctx.measureText(txt).width, tx = PRED.at[0] + 8 * px, ty = PRED.at[1] - 12 * px;
+        ctx.fillStyle = 'rgba(14,22,28,0.75)'; ctx.fillRect(tx - 3 * px, ty - 11 * px, tw + 6 * px, 15 * px);
+        ctx.fillStyle = 'rgba(255,232,90,0.95)'; ctx.fillText(txt, tx, ty);
+      }
+    }
+    // a seed pod: a husk longer than wide (its length the physics' circle), lit from above, a seam along it and a stem
+    // at one end - turned as it tumbles (rot, its last two steps' between) [D]
+    for (const b of BALLS) {
+      ctx.save(); ctx.translate(b.rx, b.ry); ctx.rotate(b.rrot || 0);
+      const g = ctx.createRadialGradient(-0.3 * r, -0.35 * r, 0.1 * r, 0, 0, 1.1 * r); g.addColorStop(0, '#c9b46a'); g.addColorStop(1, '#6f6127');
+      ctx.beginPath(); ctx.ellipse(0, 0, r, 0.66 * r, 0, 0, 2 * Math.PI); ctx.fillStyle = g; ctx.fill();
+      ctx.lineWidth = 0.8 / s; ctx.strokeStyle = '#3d3414'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-0.86 * r, 0.05 * r); ctx.quadraticCurveTo(0, -0.3 * r, 0.86 * r, 0.05 * r); ctx.lineWidth = 0.6 / s; ctx.strokeStyle = '#4d421b'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0.95 * r, 0); ctx.quadraticCurveTo(1.2 * r, -0.05 * r, 1.32 * r, -0.22 * r); ctx.lineWidth = Math.max(0.5 / s, 0.12 * r); ctx.strokeStyle = '#5a4a1e'; ctx.stroke();
+      ctx.restore();
+    }
   }
   function draw(proj, cproj) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1210,7 +1617,9 @@
     const drawCrawler = () => { if (boxes) { const cp = CRA.state.pose; ctx.save(); ctx.translate(cp.pos[0], cp.pos[1]); ctx.rotate(-cp.pitch); ctx.lineWidth = 1 / s; ctx.strokeStyle = '#4fc3e8';
         ctx.strokeRect(-crW() / 2, crRide() - crH(), crW(), crH()); ctx.restore(); }
       Rock.render.actor.draw(ctx, cproj, { light: null, outline: ol, palette: cproj.palette || Rock.crawler.PALETTE }); };
-    if (ctl === 'crawler') { drawHer(); drawCrawler(); } else { drawCrawler(); drawHer(); }
+    if (ctl === 'crawler') { drawHer(); drawCrawler(); } else { drawCrawler(); if (SWG.show) drawSwing(s, 'trail'); drawHer(); }
+    if (SWG.show && ctl !== 'crawler') drawSwing(s, 'contact');
+    drawBalls(s);
     // status (of the one the keys drive)
     if (ctl === 'crawler') {
       const cp = CRA.state.pose, gp = cp && cp.gp;
@@ -1219,13 +1628,19 @@
         '   ' + polys.length + ' obstacles';
       return;
     }
-    const g = ACT.gait.params;
+    const g = ACT.gait.params, sw = ACT.swing, swTxt = sw.ph === 'wind' ? '   swing: charging ' + Math.round(sw.c * 100) + ' %' + (sw.tw > 0.5 ? ', two hands' : '')
+      : sw.ph === 'strike' ? '   swing: strike' : CONTACT && ACT.simT - CONTACT.t < 1.5 ? '   swing: ' + CONTACT.v.toFixed(1) + ' m/s at contact' : '';
+    const hb = BALLS.length ? BALLS[BALLS.length - 1] : null;
+    const blTxt = PRED ? (PRED.tap ? '   tap now: a hit, ' : '   release now: a hit, ') + PRED.v.toFixed(1) + ' m/s' : hb && hb.kind === 'hit' && ACT.simT - hb.hitT < 2 ? '   pod hit: ' + hb.hitV.toFixed(1) + ' m/s'
+      : BALLMSG && ACT.simT - BALLMSG.t < 2.5 ? '   ' + BALLMSG.text : '';
     $('#hud').textContent = (Math.abs(player.vx) / 25).toFixed(1) + ' m/s  ' + ACT.mode + (ACT.mode === 'gait' && g ? (g.run ? ' (run)' : ' (walk)') : '') +
-      (player.onGround ? '' : '  in the air') + '   ' + polys.length + ' obstacles';
+      (player.onGround ? '' : '  in the air') + swTxt + blTxt + '   ' + polys.length + ' obstacles';
   }
 
   spawn(); crSpawn(); setTool('rect');
   window.PlayerAnim = { get player() { return player; }, get act() { return ACT; }, get polys() { return polys; }, keys, place, groundAt, surfaceAt, solidAt, cam, testLevel, obstacleLevel, crawlerLevel, change,
+    swing: { get state() { return ACT.swing; }, get contact() { return CONTACT; }, get trail() { return TRAIL; }, settings: SWG, hit: swingHit },
+    ball: { get balls() { return BALLS; }, get pred() { return PRED; }, settings: BLS, pitch: throwBall },
     get crawler() { return CRA.state.pose; }, get crRig() { return crRig; }, crawlerAnim: CRA, crPlace, setCtl, get ctl() { return ctl; }, CRD, CRP, crawlRebuild };
   requestAnimationFrame(frame);
 })();

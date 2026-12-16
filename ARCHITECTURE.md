@@ -5,7 +5,8 @@ Molotov cocktail (left hand), as a full 3D skeleton projected into the 2D world.
 jumps) comes from the platformer controller; the animation derives everything from it at run time.
 
 Pure modules (port them to the C++ editor): `src/actor/math.js`, `rig.js`, `ik.js`, `motion.js`, `style.js`,
-`project.js`, `quality.js`, `surface.js`, and the second player, `src/crawler/crawler.js`. Canvas2D drawing:
+`swing.js`, `project.js`, `quality.js`, `surface.js`, the ball `src/ball.js`, and the second player,
+`src/crawler/crawler.js`. Canvas2D drawing:
 `src/render/actor.js`. Tools: `tools/rig.html` (the rig and its motions)
 and `index.html` + `src/playground.js` (a test course with obstacles drawn with the mouse). Plan and hand-over:
 `docs/animation/PLAN.md`; the papers each part uses: `docs/animation/SOURCES.md`; the research: `docs/animation/`.
@@ -125,6 +126,46 @@ look; the motions come in later phases. Pure modules (port them): `src/actor/mat
   (spine 7 Hz ... hand 4 Hz: succession), damping 0.9 / 0.55 / 0.35 at level 0 / 0.5 / 1 (follow-through, overshoot
   0 / 12 / 30 %); the mohawk's crest bends against the body's acceleration (underdamped). Level 0 = the measured motion,
   1 = cartoon; default 0.5 (moderate action style, the user's choice). `tools/rig.html`: style slider.
+- **Bat swing (`src/actor/swing.js`, in development).** An overlay after the style layer (whose 4-7 Hz springs would
+  drag a 0.2 s swing behind them) on whatever the generator does - idle, gait, air: so she swings standing, walking,
+  running and jumping. `update` is the state machine (off -> wind-up while the key is held: the charge c rises over
+  `SWING.charge` s, the load deepens and above c 0.3-0.55 the left hand joins the right on the handle -> strike on the
+  release, or by itself at full charge in the 'jump' mode -> follow-through -> recovery); it emits `strike`, `contact`
+  (c, one or two hands, the frame fraction where the bat passed its contact) and `end`. The aim (deg in the picture's
+  plane) sets the swing's plane: about her vertical axis near forward (a batter's), turning into the picture's plane
+  for up and down (a serve, a chop). Six key families by aim (load at no / full charge, contact and finish one- / two-
+  handed; between two families mixed by the aim) give the hands' and the bat's angles in the plane, the pelvis's and
+  the chest's turn, the trunk's flexion and the weight's shift; the strike runs them proximal to distal (pelvis, chest,
+  hands, bat; the bat's speed at contact from 760 deg/s at a tap to 1650 at full, the time to contact from the arc).
+  `pose` builds the body twice - at the overlay's weight w for display, at weight 1 to solve the arms (`holdArm`: the
+  right hand on the handle, the bat along its direction, the left below it; each arm's two free angles, the hand's roll
+  about the handle and the elbow's swivel, searched from the last frame's for the least squares of the excess over the
+  joints' ranges, no faster than 3600 deg/s and polished by Newton steps; a frame longer than 1/120 s solved first for
+  the targets on the way from the last frame's, so the solve is the same at any frame rate and slowed down; in the air
+  on the body turned against an overhead swing, as it is shown) - and blends the arms' joints with the base pose's by w, so the way in and out is a blend of two reachable poses and nothing snaps; on the ground the legs
+  reach the generator's ankles again by the IK. The bat turns in the fingers (`batGrip`'s add, -50 deg) from the
+  carry's palm grip to a batter's finger grip as the swing comes in. `bat(r)` gives the knob, grip, centre of
+  percussion and tip for the game's hit tests; in `src/playground.js` J / X swings, the arrows aim while it is held,
+  and the contact (place, way out, speed, charge) is drawn and given to `PlayerAnim.swing`. `strikePlan` gives the
+  strike a release would make from a wind-up's state and `planBat` the plan's barrel t s into it (the drawn one within
+  0.1 u), for the prediction. `look` turns the head onto a world point over any pose (the neck's and the head's yaw and
+  pitch within their room, Newton steps on the face's azimuth and elevation in the upper chest's frame, the face kept
+  turned toward the viewer by the cheat, followed by a 4 Hz critically damped spring).
+- **The ball - a seed pod (`src/ball.js`; the pitch, the meet, the hit and the prediction in `src/playground.js`).**
+  With a pod in reach `meetAim` sets the swing's aim and its wait (`swing` inp.D: the strike held at its load up to
+  `SWING.wait`) so the centre of percussion meets it at contact (where and when), for the strike the next frames
+  would start (`swing.releasePlan`: a release, or a tap with the swing out); the hit is tested against the plan's
+  barrel as drawn (projected, any depth); the prediction asks the next frames' meet as the game will. A ball stepped in pieces
+  of at most 0.4 u against the level (`solid(x, y)`; the normal from `surface.along`), bouncing (e, mu), rolling and
+  resting; `path` its way ahead with the bounces; `pitch` the launch to a point in T s; `exit` its speed off the bat
+  (Nathan 2003: (1 + q) v_bat + q v_ball). B: the Crawler pitches from its body's top to a point ahead of her where she
+  will be (by default where the bat meets it in the strike forward); each frame the bat's barrel, swept since the last
+  frame, is tested against the ball's way (`ballsHit`); a hit sends it along the swing's aim, lifted near forward. While
+  she winds up, `ballsPredict` does what the game will do with a release now - the next frame's wind-up step and the
+  strike planned from there (`swing.update` on a copy of the state), the ball and she stepped ahead as the game steps
+  them (`step(dt, P0)` on a copy of her: a jump's curve, a landing) and interpolated as drawn - and draws the hit and
+  the path with all its bounces; measured, the prediction and the hit agree to the unit. Her head follows the nearest
+  ball in the air (`swing.look`).
 - **Quality checks (`src/actor/quality.js`).** SPARC (Balasubramanian 2015) and LDLJ (Hogan & Sternad 2009) on speed
   profiles; the ramp scenario above, also on synthetic terrains (`TERRAINS`; penetration as the shorter of vertical and
   horizontal depth, hover of a planted pivot). Thresholds and the full check list: `docs/animation/notes/motion_quality_metrics.md`.

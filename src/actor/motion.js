@@ -2904,8 +2904,9 @@
     const sm = st.batAimS = st.batAimS && dt > 0 ? (() => { const e = 1 - Math.exp(-dt / 0.025), o = {}; for (const c of ['f', 'd', 'w']) o[c] = st.batAimS[c] + (a[c] - st.batAimS[c]) * e; return o; })() : Object.assign({}, a);
     j.hand_R = [sm.f, sm.d, h0[2]]; j.forearm_R = [f0[0], f0[1], sm.w]; pose.grip = batGrip(rig, k); pose.gripK = k;
   }
-  // the bat's axis in the hand frame turned k (0..1) of GAIT.batLow.regrip about the palm's normal -> { bat }
-  function batGrip(rig, k) { const d = rig.desc.props.bat.dir, a = GAIT.batLow.regrip * k * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  // the bat's axis in the hand frame turned k (0..1) of GAIT.batLow.regrip about the palm's normal, and add deg more
+  // (the swing's finger grip) -> { bat }
+  function batGrip(rig, k, add) { const d = rig.desc.props.bat.dir, a = (GAIT.batLow.regrip * k + (add || 0)) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     return { bat: [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]] }; }
   // the grip's next k from cur toward target, the regrip's turn in 0.25 s - back the way it came (the user, 2026-12-14:
   // not on round a full turn)

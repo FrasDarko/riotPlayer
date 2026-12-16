@@ -92,6 +92,7 @@
 <script src="../src/actor/ik.js"></script>
 <script src="../src/actor/motion.js"></script>
 <script src="../src/actor/style.js"></script>
+<script src="../src/actor/swing.js"></script>
 <script src="../src/actor/quality.js"></script>
 <script src="../src/actor/project.js"></script>
 <script src="../src/render/actor.js"></script>
@@ -256,7 +257,7 @@
   const still = q.get('gait') != null || q.get('idle') != null || q.get('pose') != null || q.get('mode') != null;
   if (still) setPlaying(false);
   setMode(mode);
-  const tests = RIG.selfTest().concat(M.selfTest(), Rock.actor.style.selfTest());
+  const tests = RIG.selfTest().concat(M.selfTest(), Rock.actor.style.selfTest(), Rock.actor.swing.selfTest());
   const nOk = tests.filter(t => t.ok).length;
   $('testsSum').textContent = 'Self test: ' + nOk + ' / ' + tests.length + ' pass';
   $('tests').innerHTML = tests.map(t => '<span class="' + (t.ok ? 'ok' : 'fail') + '">' + (t.ok ? 'OK  ' : 'FAIL') + '</span> ' + t.name + '  ' + t.info).join('\n');
