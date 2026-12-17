@@ -10,7 +10,9 @@
  *
  * Scalars shared by every character (her motion, her style, the Crawler): ease = { clamp, lerp, smooth (the cubic
  * smoothstep), mj (the quintic minimum-jerk shape, Flash & Hogan 1985: 0 -> 1, no speed or acceleration at its ends),
- * bell (64 u^3 (1-u)^3: 0 at both ends, 1 in the middle, flat at its ends - a swing's lift), wrapPi }; spring(x, v,
+ * bell (64 u^3 (1-u)^3: 0 at both ends, 1 in the middle, flat at its ends - a swing's lift), carry(u, a, b) and
+ * hump(u, r, f) (a step lifted, carried and put down: the carry's minimum-jerk shape between a and 1 - b of the swing,
+ * the lift up by r and down over its last f - the Crawler's swing), wrapPi }; spring(x, v,
  * target, w, z, dt, vRef, aff) -> [x, v]: one damped spring step (w rad/s, damping ratio z; semi-implicit Euler in
  * sub-steps of <= 4 ms; its damping on the speed relative to vRef, plus a feed-forward acceleration aff).
  * fit2(src, dst, w) -> { a, c, k } | null: the rigid motion of the plane that best takes the points src onto dst
@@ -100,6 +102,11 @@
     smooth: x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x),
     mj: u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 - 15 * u + 6 * u * u),
     bell: u => u <= 0 || u >= 1 ? 0 : 64 * u * u * u * (1 - u) * (1 - u) * (1 - u),
+    // (a step lifted, carried and put down: the carry 0 -> 1 by the minimum-jerk shape between `a` of the swing and
+    // `b` before its end; the lift 0 -> 1 -> 0, up by `r` of the swing, down over its last `f` - up before the foot
+    // goes, down onto its place after it has come)
+    carry: (u, a, b) => ease.mj((u - a) / (1 - a - b)),
+    hump: (u, r, f) => ease.mj(u / r) * ease.mj((1 - u) / f),
     wrapPi: a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; }
   };
   function spring(x, v, target, w, z, dt, vRef, aff) {

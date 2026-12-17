@@ -26,54 +26,64 @@
  * Rock.actor.math.fit2) turned toward the mean of the surfaces' normals it stands on. So it turns onto a wall as its
  * front feet step onto it, round a ceiling's end as they find its face, and spans a chimney with its front feet on one
  * wall and its hind feet on the other (the normals cancel: the fit alone). It goes no further than two legs still reach
- * their footholds (the free-climbing robots' stances: a body moves only within its holds' reach - Bretl 2006), slower
- * while the leading feet find none; its case stays out of the level (pushed out along the surface, the drive sliding
- * along it). With fewer than two feet holding it falls under the game's gravity, turning upright, and holds on where
- * its feet meet the level; Space lets go of a wall or a ceiling.
+ * their footholds (the free-climbing robots' stances: a body moves only within its holds' reach - Bretl 2006); its case
+ * stays out of the level (pushed out along the surface, the drive sliding along it). THE WAY AHEAD: a ghost of the body
+ * walked ahead over the level by the same rules (its footholds, their fit, its case out of the level) - the keys drive
+ * the body along it where it rises off the body's surface (a wall's foot, a step up), slowing where it ends (no
+ * footing, or its case held) to `DRIVE.creep` of its speed - its legs' reach stops it -, braking `DRIVE.brake` times
+ * as hard as it speeds up; the feet aim at the ghost's
+ * stance where the body will be. With fewer than two feet holding it falls under the game's gravity, turning upright,
+ * and holds on where its feet meet the level; Space lets go of a wall or a ceiling.
  * THE PROJECTED SURFACE (`rake`): the level is a 2D profile, drawn as itself at every depth; a foot at depth z stands
  * where its projection meets the profile - its 3D point lift(q, z) (the scene's oblique projection, Rock.actor.project's
  * projector). Without it the near feet, ~45 cm before the walk line, were drawn 18 cm inside the ground and the far ones
  * above it. The body's place comes from the feet's 3D points; the legs take the difference.
  *
  * GAIT (SOURCES.md, "Crawler"): one clock (cycles); each leg lifts off when the clock passes its offset and swings for
- * (1 - duty) of a cycle, then stands until its next lift-off. Offsets: the lateral sequence walk (Hildebrand 1965) -
- * trailing left 0, leading left `lag`, trailing right 0.5, leading right 0.5 + lag -, the regular crawl at lag 0.25
- * and duty 0.8 (one leg up at a time: statically stable needs duty >= 0.75, and from 0.75 to 0.83 only this sequence
- * is - McGhee & Frank 1968), toward the trot (lag 0.5, duty 0.5: the diagonal pairs) by the Froude number Fr = v^2/(g h)
- * (h: the hip's height), the walk-trot change near Fr 0.35 (horses, Griffin et al. 2004). Stride length by dynamic
- * similarity, lambda/h = 2.3 Fr^0.3 (Alexander 1976), the stance's travel no longer than the legs' room (`stepMax`,
- * steps quicker instead). "Leading" is by the way it goes along the body. A swing lands at the leg's neutral place
- * where the body will be at the touchdown plus half the stance's travel ahead (Raibert 1986's neutral point), on the
- * foothold nearest to it, re-aimed until 3/4 of the swing; the foot moves on a minimum-jerk path (Flash & Hogan 1985),
- * lifted off the surfaces it leaves and reaches and over the level between. A leg folds no further than its femur less
+ * the robot's swing time (`GAIT.swing`, the same at every speed - Halbertsma 1983 -, ~ sqrt(size)), then stands until
+ * its next lift-off. Offsets: the lateral sequence walk (Hildebrand 1965) - trailing left 0, leading left `lag`,
+ * trailing right 0.5, leading right 0.5 + lag -, the regular crawl at lag 0.25 (one leg up at a time: statically stable
+ * needs duty >= 0.75, and from 0.75 to 0.83 only this sequence is - McGhee & Frank 1968), toward the trot (lag 0.5, duty
+ * 0.5: the diagonal pairs) as the stance shortens with the speed. Stride length by dynamic similarity, lambda/h =
+ * 2.3 Fr^0.3 (Alexander 1976; Fr = v^2/(g h), h the hip's height), the stance's travel no longer than the legs' room
+ * (`stepMax`, steps quicker instead). "Leading" is by the way it goes along the body. A swing lands at the leg's
+ * neutral place where the body will be at the touchdown plus half the stance's travel ahead (Raibert 1986's neutral
+ * point), on the foothold nearest to it, re-aimed until 3/4 of the swing; the foot is lifted off its surface, carried
+ * on a minimum-jerk path (Flash & Hogan 1985) and put down onto its place along its normal (`carryU`, `humpU`), over
+ * the level between. A leg folds no further than its femur less
  * its tibia (`foldR`): a foothold is no nearer the hip where the foot comes down, and on its leg's side of the hip; a
  * standing leg nearing the fold lifts; a swinging foot nearing it spreads out sideways - in depth, its leg abducted as a
  * sprawled leg's, the path it is drawn on kept. Re-aimed after 1/4 of a swing, a target goes to another foothold far
  * off only if its own is gone, through two filters, and settles onto the surface by the touchdown. Standing, a foot
  * more than `tol` from its place - or pushed and held back: toward holds the way the keys point - steps in the same
  * sequence (the clock runs at
- * the slowest cycle while one has to); a lift leaves two feet standing.
+ * one swing and a pause per leg while one has to); a lift leaves two feet standing. Out of its turn a leg lifts at its
+ * reach's limit, or far behind its place; the standing legs are taken by their kinematic margin - how far the body
+ * can still go before the leg lets go -, the least first (the free gait, McGhee & Iswandhi 1979).
  * BODY: legs as springs - sagging along its up as legs leave the surface (sag ~ m g / (n k)) through a mass-spring-
  * damper of omega ~ sqrt(k / m) (a heavier robot sways slower and sags more), its roll nodding with the acceleration;
  * in the crawl it shifts toward the centroid of the feet it stands on before a foot lifts (static stability, McGhee &
  * Frank's support polygon). Falling, the legs reach out from the body (a foot that meets the level stands); holding on
  * again is caught by the spring, at the speed of the same fall under real gravity (the game's gravity is ~9x).
  *
- * API (Rock.crawler): DEFAULT, STANCE, GAIT, BODY, DRIVE, FOOT, build(dims) -> rig, gaitParams(rig, v m/s), create() ->
- *   state, place(state, x, y, roll) (the body's centre, world: its feet put on the level at the next step),
+ * API (Rock.crawler): DEFAULT, STANCE, GAIT, BODY, DRIVE, WAY, FOOT, build(dims) -> rig, gaitParams(rig, v m/s, o
+ *   { swing (s), step (of the reach) }), create() -> state, place(state, x, y, roll) (the body's centre, world: its feet
+ *   put on the level at the next step),
  *   step(rig, st, inp) -> pose   inp = { dt, ix, iy (the keys' way on the screen, -1..1), letGo (Space), speed, acc
- *     (u/s, u/s^2 at 195 kg), cling (deg: the steepest surface from the world's up it holds to), solid (x, y: inside the
- *     level?), px, py (the projection), g, maxFall (the game's gravity, u/s^2; its fastest fall, u/s) }
+ *     (u/s, u/s^2 at 195 kg), cling (deg: the steepest surface from the world's up it holds to), swing, step (the
+ *     player's gait settings, gaitParams' o), solid (x, y: inside the level?), px, py (the projection), g, maxFall (the
+ *     game's gravity, u/s^2; its fastest fall, u/s) }
  *   pose: { pos, R, pitch, facing, gear, legs [{ id, hip, base, knee, ankle, foot, grip, an (the contact's normal), miss,
- *     mode }], gp, air, attached, speed (u/s), seat (the cradle's centre, world) }
+ *     mode, to (a swing's target, world) }], gp, air, attached, speed (u/s), seat (the cradle's centre, world), way
+ *     ([{ p, a }]: the way ahead - the ghost's centre, drawn, and roll - or null) }
  *   project(rig, pose, opts) -> { parts, S, zRef, P, toViewer, palette } for Rock.render.actor.draw (opts { px, py, state });
  *   palette: PALETTE with this frame's eye colours - draw with it
  *   PALETTE (the drawing's colours); frame(roll) -> { n, t }: the body's up and +x way as drawn
  */
 (function crawlerModule(Rock) {
   'use strict';
-  // (the shared helpers, Rock.actor.math: minimum jerk - Flash & Hogan 1985 -, the swing's lift bell, the spring)
-  const { V, Q, ease, spring } = Rock.actor.math, { clamp, smooth, mj, lerp, wrapPi } = ease, bump = ease.bell;
+  // (the shared helpers, Rock.actor.math: the swing's carry - minimum jerk, Flash & Hogan 1985 - and lift, the spring)
+  const { V, Q, ease, spring } = Rock.actor.math, { clamp, smooth, lerp, wrapPi } = ease;
   const D2R = Math.PI / 180, S = 0.25, G = 9.81;
 
   // cm, kg; size scales every length
@@ -82,14 +92,16 @@
   const STANCE = { femur: 40, tibia: 70, splay: 20 };
   const GAIT = {
     strideK: 2.3, strideE: 0.3,              // lambda / h = 2.3 Fr^0.3 (Alexander 1976)
-    frWalk: 0.02, frTrot: 0.35, frSlow: 0.01, // the crawl up to Fr 0.02, the trot from 0.35 (Griffin 2004); the slowest cycle's Fr
+    frSlow: 0.01,                            // the slowest cycle's Fr
     dutyWalk: 0.8, dutyTrot: 0.5,            // the regular crawl's band 0.75-0.83 (McGhee & Frank 1968); the trot
     lagWalk: 0.25, lagTrot: 0.5,             // the lead leg after its trailing one on the same side, of a cycle (Hildebrand 1965)
     stepMax: 0.6,                            // the stance's travel, of the neutral horizontal reach [D]
+    swing: 0.15,                             // the swing's time at size 1 (s; ~ sqrt(size)): the same at every speed (Halbertsma 1983) [D]
+    liftOff: 0.15, plant: 0.2, rise: 0.35, fall: 0.4, // the swing: carried from 0.15 to 0.8 of it, up by 0.35, down over its last 0.4 [D]
     lift: 0.2,                               // the swing's least lift, of the knee's height [D]
     clear: 0.06,                             // over the ground between, of the knee's height [D]
     tol: 0.09,                               // standing: a foot this far from its place (of the reach) steps [D]
-    retarget: 0.75, minSwing: 0.12, airReach: 0.35, // re-aimed up to 3/4 of a swing; the shortest swing (s); a foot in the air reaches down (of the ride height) [D]
+    retarget: 0.75, minSwing: 0.06, airReach: 0.35, // re-aimed up to 3/4 of a swing; the shortest swing (s); a foot in the air reaches down (of the ride height) [D]
     jump: 0.25,                              // after 1/4 of a swing a re-aim this far (of the reach) is taken only if its footing is gone [D]
     letGo: 0.06 };                           // a foot meeting the ground in the air: stands if its leg reaches it this long (s) [D]
   const BODY = {
@@ -126,21 +138,41 @@
         ankle: 3.4 * s, claw: [1.7 * s, 0.8 * s], clawLen: 8 * s } };
   }
 
-  // the gait at v m/s: the Froude number, duty factor, lag, stride (cm), cycle and its parts (s)
-  function gaitParams(rig, v) {
-    const h = rig.hipH / 100, Fr = v * v / (G * h), k = smooth((Fr - GAIT.frWalk) / (GAIT.frTrot - GAIT.frWalk));
+  // the gait at v m/s: the Froude number, duty factor, lag, stride (cm), cycle and its parts (s); o: { swing (s at
+  // size 1), step (the stance's travel, of the reach) } - the player's settings
+  // THE SWING'S TIME IS THE ROBOT'S (the user, 2026-12-17: quicker, crisper legs): the same at every speed - the speed
+  // set by the stance (the cat, Halbertsma 1983: the swing changes much less with the speed than the stance, which
+  // shortens as it goes faster) -, ~ sqrt(size) (dynamic similarity). The stride by Alexander's lambda / h, the stance's part of
+  // it no longer than the legs' room: walking it crawls with one leg up at a time to ~1 m/s (duty >= 0.75: statically
+  // stable, McGhee & Frank 1968), faster it walks and trots; the swing no longer than the stance (duty >= 0.5)
+  function gaitParams(rig, v, o) {
+    const h = rig.hipH / 100, Fr = v * v / (G * h), Tsw0 = Math.max(GAIT.minSwing, (o && o.swing || GAIT.swing) * Math.sqrt(rig.s));
+    const stepMax = o && o.step ? o.step * rig.reachH : rig.stepMax;
+    // (the slowest cycle: at Fr 0.01 - slower, the steps shorten at that cycle)
+    const Tmax = Math.max(GAIT.strideK * Math.pow(GAIT.frSlow, GAIT.strideE) * h / Math.sqrt(GAIT.frSlow * G * h), Tsw0 / (1 - GAIT.dutyWalk));
+    const lamA = GAIT.strideK * Math.pow(Math.max(Fr, 1e-9), GAIT.strideE) * h * 100;
+    let Tst = v > 1e-4 ? Math.min(stepMax, Math.max(0, lamA - 100 * v * Tsw0)) / (100 * v) : Infinity;
+    const Tsw = Math.min(Tsw0, Tst);
+    let T = Tst + Tsw;
+    if (T > Tmax) { T = Tmax; Tst = T - Tsw; }
     // (the lag no less than the swing's share: two legs up at once only diagonal ones - the lateral sequence walk's
     // diagonal couplets, Hildebrand 1965 -, from the regular crawl at duty 0.75-0.8 to the trot's 0.5)
-    const duty = lerp(GAIT.dutyWalk, GAIT.dutyTrot, k), lag = clamp(1 - duty, GAIT.lagWalk, GAIT.lagTrot);
-    // (the slowest cycle: at Fr 0.01 - slower, the steps shorten at that cycle)
-    const Tmax = GAIT.strideK * Math.pow(GAIT.frSlow, GAIT.strideE) * h / Math.sqrt(GAIT.frSlow * G * h);
-    let lam = GAIT.strideK * Math.pow(Math.max(Fr, 1e-9), GAIT.strideE) * h * 100, T = v > 1e-4 ? lam / (100 * v) : Tmax;
-    if (T > Tmax) { T = Tmax; lam = 100 * v * T; }
-    if (duty * lam > rig.stepMax) { lam = rig.stepMax / duty; T = lam / (100 * Math.max(v, 1e-4)); }
-    return { Fr, k, duty, lag, lam, T, Tmax, Tst: duty * T, Tsw: (1 - duty) * T, gait: duty >= 0.75 ? 'crawl' : duty > 0.6 ? 'walk' : 'trot' };
+    const duty = Tst / T, lag = clamp(1 - duty, GAIT.lagWalk, GAIT.lagTrot), k = smooth((GAIT.dutyWalk - duty) / (GAIT.dutyWalk - GAIT.dutyTrot));
+    // (standing, its feet put back under it: one at a time, each its swing and a pause after it)
+    return { Fr, k, duty, lag, lam: 100 * v * T, T, Tmax, Tst, Tsw, Trest: Tsw0 / (1 - GAIT.dutyWalk),
+      gait: duty >= 0.745 ? 'crawl' : duty > 0.6 ? 'walk' : 'trot' };
   }
   // each leg's lift-off in the cycle (lead: the legs at the body's end it goes toward)
   const offsets = (lag, dir) => LEGS.map(l => (l.sz < 0 ? 0 : 0.5) + (l.fx * dir > 0 ? lag : 0));
+  // A SWING LIFTED, CARRIED AND PUT DOWN (the user, 2026-12-17: crisper, more precise legs): up off its surface first,
+  // carried to its place (minimum jerk), then down onto it along its normal - at u, its carry (0 -> 1) and its lift
+  // (0 -> 1 -> 0, Rock.actor.math.ease)
+  const carryU = u => ease.carry(u, GAIT.liftOff, GAIT.plant), humpU = u => ease.hump(u, GAIT.rise, GAIT.fall);
+  // the way it lifts at the carry c: turned from the normal of the surface it leaves to the one's it reaches by the angle
+  // F.da (kept continuous as the aim moves - from a thin plate's underside to its top, round its end)
+  const swingN = (F, c) => { const a = Math.atan2(F.nFrom[1], F.nFrom[0]) + (F.da || 0) * c; return [Math.cos(a), Math.sin(a)]; };
+  const swingDa = F => { let d = wrapPi(Math.atan2(F.nTo[1], F.nTo[0]) - Math.atan2(F.nFrom[1], F.nFrom[0]));
+    if (F.da != null) d += 2 * Math.PI * Math.round((F.da - d) / (2 * Math.PI)); return d; };
 
   const Rbody = pitch => Q.mul(Q.rotX(Math.PI), Q.rotZ(pitch));
   const toWorld = (pos, R, m) => V.madd(pos, Q.rotate(R, m), S);
@@ -220,10 +252,34 @@
   // ---- the body on its legs (DRIVE): the keys' way within `latch` (cos) of the body's own; at least `keep` legs reach
   // their footholds; the body follows its feet's fit through a critically damped spring of `fitOmega` (rad/s, at mass0);
   // let go: no grip for `noGrip` s, pushed off at `letGoV` u/s [D]
-  const DRIVE = { latch: 0.38, keep: 2, fitOmega: 14, noGrip: 0.3, letGoV: 3 };
+  // raised over an edge by `raise` of the ride height at most, `raiseT` s before it gets there, at `raiseW` u/s per u
+  // still to rise through a filter of `raiseTau` s; slowing `brake` times as hard as it speeds up, to `creep` of its
+  // speed at the way's end
+  const DRIVE = { latch: 0.38, keep: 2, fitOmega: 14, noGrip: 0.3, letGoV: 3, raise: 0.8, raiseT: 0.15, raiseW: 10, raiseTau: 0.05, brake: 2, creep: 0.3 };
+  // the way ahead: the ghost's step (u), the most steps; driven along its tangent `look` u on; a step moving the ghost
+  // less than `stall` of it ends the way [D]
+  const WAY = { ds: 2, steps: 24, look: 3, stall: 0.3 };
   // the case's outline (of its half length, half height; a margin) - kept out of the level
   const HULL = [[-1, -1], [-0.5, -1], [0, -1], [0.5, -1], [1, -1], [1, 0], [1, 1], [0.5, 1], [0, 1], [-0.5, 1], [-1, 1], [-1, 0]];
   const OUT8 = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+  // RAISED OVER AN EDGE (the user, 2026-12-17: it ran into the level with its case): how far along its up the case at
+  // pb rolled a rises out of the level (u; 0: it is out; null: not within emax - a ceiling over it) - its legs
+  // stretched, the body held higher over a step's edge instead of its case pushed back off it (up a 1.2 m step the
+  // case's corner caught on the edge, pushed back and down along it: stuck). Its outline closer than HULL's: an edge
+  // between two of HULL's points went unseen
+  const HULL2 = [];
+  for (let k = 0; k <= 16; k++) { const u = -1 + k / 8; HULL2.push([u, -1], [u, 1]); }
+  HULL2.push([-1, -0.5], [-1, 0], [-1, 0.5], [1, -0.5], [1, 0], [1, 0.5]);
+  function clearUp(rig, solid, pb, a, emax) {
+    const L2 = rig.L / 2 * S + 0.5, H2 = rig.Hb / 2 * S + 0.5, { n, t } = frame(a);
+    const inside = e => HULL2.some(([u, v]) => solid(pb[0] + t[0] * u * L2 + n[0] * (v * H2 + e), pb[1] + t[1] * u * L2 + n[1] * (v * H2 + e)));
+    if (!inside(0)) return 0;
+    for (let e = 0.5; e <= emax; e += 0.5) if (!inside(e)) {
+      let lo = e - 0.5, hi = e; for (let k = 0; k < 4; k++) { const m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; }
+      return hi;
+    }
+    return null;
+  }
   function collide(rig, st, solid) {
     const SF = Rock.actor.surface, L2 = rig.L / 2 * S + 0.5, H2 = rig.Hb / 2 * S + 0.5, { n, t } = frame(st.pitch);
     for (let it = 0; it < 4; it++) {
@@ -246,6 +302,19 @@
       // (no speed into it)
       for (const v of [st.vC, st.v, st.pv]) { const k = dot2(v, best.dir); if (k < 0) { v[0] -= best.dir[0] * k; v[1] -= best.dir[1] * k; } }
     }
+  }
+
+  // the body over its feet (the body's own and the way ahead's): from the fit of the stance onto them (fit2) and the
+  // mean of their surfaces' normals `un` - the roll from a0 (rad), and the place's offset along the fitted up from pb
+  // (the fit's where the feet spread along the body - both at one end set none -, turned toward the normals' mean: all
+  // on a wall ahead, the body turns up it; on a chimney's two walls they cancel: the fit's alone)
+  function fitPose(rig, fit, un, a0, pb) {
+    const k0 = Math.pow(Math.abs(rig.legs[0].neutral[0]) * S, 2), wF = smooth(fit.k / (0.5 * k0)), uf = frame(-fit.a).n;
+    const up = [wF * uf[0] + (1.35 - wF) * un[0], wF * uf[1] + (1.35 - wF) * un[1]];
+    const a = Math.hypot(up[0], up[1]) > 0.2 ? a0 + wrapPi(Math.atan2(-up[0], -up[1]) - a0) : a0;
+    const cb = Math.cos(-a), sb = Math.sin(-a), fc = [fit.cd[0] - (cb * fit.cs[0] - sb * fit.cs[1]), fit.cd[1] - (sb * fit.cs[0] + cb * fit.cs[1])];
+    const nf = frame(a).n, e = dot2([fc[0] - pb[0], fc[1] - pb[1]], nf);
+    return { a, corr: [nf[0] * e, nf[1] * e] };
   }
 
   // put it at (x, y) (its body's centre, world), rolled a (rad): its feet on the level nearest to their neutral places
@@ -271,10 +340,8 @@
     if (dt <= 0 && st.pose) return st.pose;
     st.t += dt;
     const mK = Math.sqrt(BODY.mass0 / rig.mass) / Math.sqrt(rig.s);   // (spring rates: ~sqrt(k / m), slower for a larger one)
-    // (slower while the leading feet find no footing ahead: the body waits for them - over a wall's top, it went on up
-    // past the edge, out of their reach)
-    const feet = st.feet, accel = (inp.acc != null ? inp.acc : 75) * BODY.mass0 / rig.mass,
-      sp = (inp.speed != null ? inp.speed : 25) * (1 - 0.45 * feet.filter((F, i) => F.aimNone && rig.legs[i].fx * st.dir > 0).length);
+    const feet = st.feet, accel = (inp.acc != null ? inp.acc : 75) * BODY.mass0 / rig.mass, aB = DRIVE.brake * accel,
+      sp = inp.speed != null ? inp.speed : 25, zL = rig.legs.map(leg => -leg.neutral[2] * S);
     st.noGrip = Math.max(0, st.noGrip - dt);
     const fr0 = frame(st.pitch), nB0 = fr0.n, tB0 = fr0.t;
 
@@ -283,25 +350,106 @@
     // they point: away from its surface or toward it (up and down a chimney's shaft; stretched up, crouched)
     const ix = inp.ix || 0, iy = inp.iy || 0, cl = Math.hypot(ix, iy), c = cl ? [ix / cl, iy / cl] : [0, 0], key = ix + ',' + iy;
     if (key !== st.keys) { st.keys = key; st.latch = null; }
-    let want = [0, 0];
+    if (cl && st.latch == null) { const ct = dot2(c, tB0); st.latch = Math.abs(ct) >= DRIVE.latch ? Math.sign(ct) : 0; }
+
+    // ---- THE WAY AHEAD (the user, 2026-12-17: the feet put where it goes - it ran into the level with its case, its
+    // feet put by its present frame straight ahead, at a wall's foot): the body's way over the level predicted - a ghost
+    // of it moved the way the keys drive it (along its body or as they point) in steps of `WAY.ds`, its feet on the
+    // footholds its legs find there (`foothold`), its roll and place along its up the fit of its stance onto them
+    // (`fitPose`, as the body's own, without its springs), its case out of the level (`collide`); no footing for
+    // `keep` legs, or its case holding it (a step moving it less than `WAY.stall` of one): the way ends. Not a guide:
+    // the body is where its feet hold it; the keys drive it along the way, slowing to a stop at its end, and its feet
+    // aim at the ghost's stance where the body will be - up a wall ahead before the body gets there (a model-predictive
+    // look ahead: the perceptive quadrupeds plan the body's path over the terrain first, the footholds along it -
+    // Kalakrishnan et al. 2011, Jenelten et al. 2020)
+    const optsG = { swing: inp.swing, step: inp.step };
+    const ghost = (pb, a) => { const f = frame(a); return { pb, a, p3: [pb[0] + f.n[0] * st.bh, pb[1] + f.n[1] * st.bh, st.sz], R: Rbody(a), n: f.n, t: f.t }; };
+    // (how far along it the body goes in tl s - from a speed v0 toward vW, at its acceleration, slowing at its braking -
+    // and how fast it goes then: the feet aimed by the wanted speed and the present gait stepped 1.4 m ahead of a body
+    // starting at 2 m/s; half the stance's travel at a speed, u)
+    const travel = (v0, vW, tl) => { const dv = vW - v0, a = dv >= 0 ? accel : aB, tr = Math.min(tl, Math.abs(dv) / Math.max(1e-6, a)), as = Math.sign(dv) * a;
+      return { s: v0 * tr + 0.5 * as * tr * tr + vW * (tl - tr), v: v0 + as * tr }; };
+    const halfStance = v => 0.5 * v * gaitParams(rig, v / 25, optsG).Tst;
+    // (as far as the furthest aim asks - where the body will be half a stance after a swing's end -, and as it needs to
+    // stop, with a look further; the keys let go, where it stops - the way it goes. `end`: where it ends; `off`: how far
+    // the body has gone along it since it was found)
+    let way = null;
+    const buildWay = (v0, vW, Tsw) => {
+      const t1 = travel(v0, vW, Tsw), d0 = cl ? null : v0 > 1e-3 ? [st.vC[0] / v0, st.vC[1] / v0] : null;
+      const vm = Math.max(v0, vW), len = Math.max(t1.s + halfStance(t1.v), cl ? vm * vm / (2 * aB) + 2 * WAY.look : 0) + WAY.ds;
+      const w = { pts: [Object.assign(ghost(st.pb.slice(), st.pitch), { s: 0 })], end: null, off: 0, pb0: st.pb.slice() };
+      if (!cl && !d0) return w;
+      const gs = { pb: st.pb.slice(), pitch: st.pitch, contacts: [], vC: [0, 0], v: [0, 0], pv: [0, 0] };
+      for (let k = 0, s = 0; k < WAY.steps && s < len; k++) {
+        const f = frame(gs.pitch), d = d0 || (st.latch ? [f.t[0] * st.latch, f.t[1] * st.latch] : c), ds = Math.min(WAY.ds, len - s + 0.05);
+        const pb1 = [gs.pb[0] + d[0] * ds, gs.pb[1] + d[1] * ds], g = ghost(pb1, gs.pitch), src = [], dst = [], wt = [];
+        let nx = 0, ny = 0;
+        rig.legs.forEach((leg, i) => {
+          const fh = foothold(rig, inp, drawn(toWorld(g.p3, g.R, leg.neutral)), drawn(toWorld(g.p3, g.R, leg.hip)), g.n, dzOf(leg), [g.t[0] * leg.fx, g.t[1] * leg.fx]);
+          if (!fh) return;
+          const q = lift(fh.q, zL[i]);
+          src.push([leg.neutral[0] * S, -leg.neutral[1] * S]); dst.push([q[0], q[1]]); wt.push(1); nx += fh.nrm[0]; ny += fh.nrm[1];
+        });
+        if (dst.length < DRIVE.keep) { w.end = s; break; }
+        const fp = fitPose(rig, Rock.actor.math.fit2(src, dst, wt), [nx / dst.length, ny / dst.length], gs.pitch, pb1), p0 = gs.pb;
+        gs.pb = [pb1[0] + fp.corr[0], pb1[1] + fp.corr[1]]; gs.pitch = fp.a;
+        { const e = clearUp(rig, solid, gs.pb, gs.pitch, DRIVE.raise * rig.rideH * S), n = frame(gs.pitch).n; if (e) { gs.pb[0] += n[0] * e; gs.pb[1] += n[1] * e; } }
+        collide(rig, gs, solid);
+        const m = Math.hypot(gs.pb[0] - p0[0], gs.pb[1] - p0[1]);
+        if (k > 0 && m < WAY.stall * ds) { w.end = s; break; }
+        s += m;
+        w.pts.push(Object.assign(ghost(gs.pb.slice(), gs.pitch), { s }));
+      }
+      return w;
+    };
+    // (the ghost s along the way: between its steps; past its end, at its end)
+    const wayAt = s => { const P = way.pts; let j = 1; while (j < P.length && P[j].s < s) j++;
+      if (j >= P.length) return P[P.length - 1];
+      const A = P[j - 1], B = P[j], u = clamp((s - A.s) / Math.max(1e-6, B.s - A.s), 0, 1);
+      return ghost([lerp(A.pb[0], B.pb[0], u), lerp(A.pb[1], B.pb[1], u)], A.a + wrapPi(B.a - A.a) * u); };
+    // (its tangent `look` on: between the ghost's fitted places - the body's own, off its fit by its springs, is not on
+    // the way)
+    const wayDir = () => { const P = way.pts; if (P.length < 3) return null; let m = 2;
+      while (m < P.length - 1 && P[m].s - P[1].s < WAY.look) m++;
+      const d = [P[m].pb[0] - P[1].pb[0], P[m].pb[1] - P[1].pb[1]], l = Math.hypot(d[0], d[1]); return l > 1e-6 ? [d[0] / l, d[1] / l] : null; };
+
+    // ---- the keys' drive: along the body's way ahead (up a wall's foot as the ghost rises onto it: it drove its case
+    // into the foot of the wall straight ahead, its front feet already up the wall, its roll behind them), slowing
+    // toward its end - from where it would still stop braking at `aB` (sqrt(2 aB s)); as the keys point
+    let want = [0, 0], capped = false;
     if (cl) {
-      if (st.latch == null) { const ct = dot2(c, tB0); st.latch = Math.abs(ct) >= DRIVE.latch ? Math.sign(ct) : 0; }
       want = st.latch ? [tB0[0] * st.latch * sp, tB0[1] * st.latch * sp] : [c[0] * sp, c[1] * sp];
+      if (st.latch && !st.air) {
+        const v0 = Math.hypot(st.vC[0], st.vC[1]);
+        way = buildWay(v0, sp, gaitParams(rig, v0 / 25, optsG).Tsw);
+        // (only where the way rises off the body's surface - a wall's foot, a step up; over an edge it goes on along its
+        // body, out over the edge, its feet pulling it round: along the way, down the face, its case's back end was
+        // driven into the edge, 6.6 s stuck there)
+        const wd = wayDir(); if (wd && dot2(wd, nB0) > 0) want = [wd[0] * sp, wd[1] * sp];
+        // (at `creep` of its speed at least: its legs' reach stops it - the way's end is the ghost's, its feet still held
+        // it, round the end of a slab up onto its top: stopped there for good)
+        if (way.end != null) { const vb = Math.sqrt(2 * aB * way.end), vc = Math.max(DRIVE.creep * sp, vb);
+          if (vc < sp) want = [want[0] * vc / sp, want[1] * vc / sp]; capped = vb < 0.15 * sp; }
+      }
     }
     // (against the level - its case touching it: along it, at the same speed - toward a wall with its nose up, up the wall)
     { const w0 = Math.hypot(want[0], want[1]);
       for (const nc of st.contacts) { const k = dot2(want, nc); if (k < 0) want = [want[0] - nc[0] * k, want[1] - nc[1] * k]; }
       const w1 = Math.hypot(want[0], want[1]); if (w1 > 0.15 * w0) want = [want[0] * w0 / w1, want[1] * w0 / w1];
-      // (pushed and not going: into the level, or held back by its legs' reach - its feet look for holds that way)
-      st.blocked = w0 > 0 && (w1 <= 0.15 * w0 || st.clipped); }
+      // (pushed and not going: into the level, held back by its legs' reach or stopped at its way's end - its feet look
+      // for holds that way)
+      st.blocked = (w0 > 0 && (w1 <= 0.15 * w0 || st.clipped)) || capped; }
     st.contacts = []; st.clipped = false; st.want = want.slice();
-    if (!st.air) { const dx = want[0] - st.vC[0], dy = want[1] - st.vC[1], dl = Math.hypot(dx, dy), am = accel * dt;
+    // (where the feet aim: along the way at the speed it goes - stopped at its end, still ahead to it)
+    const vAim = cl ? (capped ? sp : Math.hypot(want[0], want[1])) : 0;
+    if (!st.air) { const wl = Math.hypot(want[0], want[1]), dx = want[0] - st.vC[0], dy = want[1] - st.vC[1], dl = Math.hypot(dx, dy);
+      const am = (wl < Math.hypot(st.vC[0], st.vC[1]) ? aB : accel) * dt;
       if (dl > am) { st.vC[0] += dx / dl * am; st.vC[1] += dy / dl * am; } else st.vC = want.slice(); }
     // (the speed along the body - its nod -, the leading end; the gait by the whole speed)
     const vAl = dot2(st.vC, tB0);
     if (dt > 0) { const v0 = st.vF; st.vF += (vAl - st.vF) * (1 - Math.exp(-dt / 0.08)); st.aF += ((st.vF - v0) / dt - st.aF) * (1 - Math.exp(-dt / 0.1)); }
     if (Math.abs(vAl) > 2) st.dir = Math.sign(vAl);
-    const vS = st.air ? 0 : Math.hypot(st.vC[0], st.vC[1]), v = vS / 25, gp = gaitParams(rig, v), moving = v > 0.03;
+    const vS = st.air ? 0 : Math.hypot(st.vC[0], st.vC[1]), v = vS / 25, gp = gaitParams(rig, v, { swing: inp.swing, step: inp.step }), moving = v > 0.03;
 
     // ---- holding on: on two standing feet at least (fewer for 0.05 s: it falls); Space lets go of everything, pushed off
     const nStance = () => feet.filter(F => F.mode === 'stance').length;
@@ -329,14 +477,14 @@
       const n = Math.max(1, Math.ceil(Math.hypot(st.v[0], st.v[1]) * dt / 0.5));
       for (let k = 0; k < n; k++) { st.pb[0] += st.v[0] * dt / n; st.pb[1] += st.v[1] * dt / n; collide(rig, st, solid); }
       st.pitchT += wrapPi(-st.pitchT);
-      st.vC = [0, 0]; st.pv = [0, 0];
+      st.vC = [0, 0]; st.pv = [0, 0]; st.rv = 0;
     } else {
       // walking: the drive, no further than `keep` legs still reach their footholds - over no footing ahead (an edge,
       // the air) the body stops over its last support, the feet ahead reaching for some
-      let d = [st.vC[0] * dt, st.vC[1] * dt];
-      const dd = dot2(d, d);
-      if (dd > 1e-12) {
-        // (`hold` short of where a leg lets go: the body stops first)
+      // (the share of a move d the body makes before fewer than `keep` legs reach their footholds - `hold` short of where
+      // a leg lets go: the body stops first)
+      const reachS = d => {
+        const dd = dot2(d, d); if (dd <= 1e-12) return 1;
         const pos0 = legPos(st.pb, st.pitch), R0 = Rbody(st.pitch), Rm = 0.92 * reachOf(rig), ss = [];
         feet.forEach((F, i) => { if (F.mode !== 'stance') return;
           const h = toWorld(pos0, R0, rig.legs[i].hip), a = [F.pos[0] + F.an[0] * rig.ankle * S, F.pos[1] + F.an[1] * rig.ankle * S, F.pos[2]];
@@ -344,10 +492,12 @@
           if (e2 >= Rm * Rm) ss.push(ed > 0 ? 0 : 1);
           else ss.push(Math.min(1, (-ed + Math.sqrt(Math.max(0, ed * ed - dd * (e2 - Rm * Rm)))) / dd)); });
         ss.sort((x, y) => y - x);
-        const s = ss.length >= DRIVE.keep ? ss[DRIVE.keep - 1] : 1;
+        return ss.length >= DRIVE.keep ? ss[DRIVE.keep - 1] : 1;
+      };
+      let d = [st.vC[0] * dt, st.vC[1] * dt];
+      { const s = reachS(d);
         d = [d[0] * s, d[1] * s];
-        if (dt > 0 && s < 1) { st.vC[0] *= Math.max(s, 0.9); st.vC[1] *= Math.max(s, 0.9); st.clipped = s < 0.5; }
-      }
+        if (dt > 0 && s < 1) { st.vC[0] *= Math.max(s, 0.9); st.vC[1] *= Math.max(s, 0.9); st.clipped = s < 0.5; } }
       st.pb[0] += d[0]; st.pb[1] += d[1];
       // its place and roll: the legs' neutral stance fitted onto the feet's support (Kabsch 1976, in 2D: the rigid motion
       // that takes the neutral feet nearest to it) - a standing foot's place, a swinging one's moving from the one left to
@@ -359,28 +509,36 @@
       feet.forEach((F, i) => {
         F.w += ((F.mode === 'air' ? 0 : 1) - F.w) * (1 - Math.exp(-dt / 0.08));
         if (F.mode === 'stance') { F.sp = [F.pos[0], F.pos[1]]; F.sn = F.nq; }
-        else if (F.mode === 'swing') { const u = mj(F.u); F.sp = [lerp(F.from[0], F.to[0], u), lerp(F.from[1], F.to[1], u)]; F.sn = norm2([lerp(F.nFrom[0], F.nTo[0], u), lerp(F.nFrom[1], F.nTo[1], u)]); }
+        else if (F.mode === 'swing') { const u = carryU(F.u); F.sp = [lerp(F.from[0], F.to[0], u), lerp(F.from[1], F.to[1], u)]; F.sn = swingN(F, u); }
         if (!F.sp) return;
         const m = rig.legs[i].neutral; src.push([m[0] * S, -m[1] * S]); dst.push(F.sp); w.push(F.w); wSum += F.w; nx += F.w * F.sn[0]; ny += F.w * F.sn[1];
       });
       const fit = wSum > 1.5 ? Rock.actor.math.fit2(src, dst, w) : null;
       if (fit) {
-        // (the roll: the fit's where the feet spread along the body - both at one end set none -, turned toward the mean
-        // of the surfaces' normals they stand on - all on a wall ahead, the body turns up it; on a chimney's two walls
-        // they cancel: the fit's alone)
-        const k0 = Math.pow(Math.abs(rig.legs[0].neutral[0]) * S, 2), wF = smooth(fit.k / (0.5 * k0)), uf = frame(-fit.a).n;
-        const un = [nx / wSum, ny / wSum], up = [wF * uf[0] + (1.35 - wF) * un[0], wF * uf[1] + (1.35 - wF) * un[1]];
-        if (Math.hypot(up[0], up[1]) > 0.2) st.pitchT += wrapPi(Math.atan2(-up[0], -up[1]) - st.pitchT);
-        const b = -st.pitchT, cb = Math.cos(b), sb = Math.sin(b), fc = [fit.cd[0] - (cb * fit.cs[0] - sb * fit.cs[1]), fit.cd[1] - (sb * fit.cs[0] + cb * fit.cs[1])];
-        const nf = frame(st.pitchT).n, e = dot2([fc[0] - st.pb[0], fc[1] - st.pb[1]], nf);
-        let corr = [nf[0] * e, nf[1] * e];
+        const fp = fitPose(rig, fit, [nx / wSum, ny / wSum], st.pitchT, st.pb);
+        st.pitchT = fp.a;
+        let corr = fp.corr;
+        // (raised over an edge: where its place will be, and where it goes in DRIVE.raiseT - at a rate of `raiseW` per u
+        // still to rise, eased through a first-order filter; apart from the fit's spring, which takes nothing along the
+        // way it goes: its case's belly on a step's corner, sliding down along it, the rise was taken out with that -
+        // stuck there in 2 of 7 starts)
+        let eR = 0;
+        { const em = DRIVE.raise * rig.rideH * S, p0 = [st.pb[0] + corr[0], st.pb[1] + corr[1]];
+          for (const tt of [0, DRIVE.raiseT]) { const r = clearUp(rig, solid, [p0[0] + st.vC[0] * tt, p0[1] + st.vC[1] * tt], st.pitchT, em); if (r) eR = Math.max(eR, r); } }
         if (vS > 1) { const u = [st.vC[0] / vS, st.vC[1] / vS], k = dot2(corr, u), kv = dot2(st.pv, u);
           corr = [corr[0] - u[0] * k, corr[1] - u[1] * k]; st.pv = [st.pv[0] - u[0] * kv, st.pv[1] - u[1] * kv]; }
         const W = DRIVE.fitOmega * mK;
         st.pv[0] += (W * W * corr[0] - 2 * W * st.pv[0]) * dt; st.pv[1] += (W * W * corr[1] - 2 * W * st.pv[1]) * dt;
         st.pb[0] += st.pv[0] * dt; st.pb[1] += st.pv[1] * dt;
-      }
+        // (no further than the legs reach, as the drive: up a pillar under a slab the rise pushed the body off the pillar,
+        // out of its feet's reach - they let go, it fell)
+        const nf = frame(st.pitchT).n;
+        st.rv = (st.rv || 0) + (DRIVE.raiseW * eR - (st.rv || 0)) * (1 - Math.exp(-dt / DRIVE.raiseTau));
+        const sr = reachS([nf[0] * st.rv * dt, nf[1] * st.rv * dt]); st.rv *= sr;
+        st.pb[0] += nf[0] * st.rv * dt; st.pb[1] += nf[1] * st.rv * dt;
+      } else st.rv = 0;
       collide(rig, st, solid);
+      if (way) way.off = Math.hypot(st.pb[0] - way.pb0[0], st.pb[1] - way.pb0[1]);
     }
 
     // ---- the body's springs: sagging along its up as legs leave the surface (heavier, more), caught on holding on,
@@ -401,11 +559,11 @@
     // ---- the clock (places as drawn: a foot's contact and its neutral place, along the surface it stands on)
     let { n: nB, t: tB } = frame(st.pitch);
     let pos = legPos(st.pb, st.pitch), R = Rbody(st.pitch);
-    const NW = rig.legs.map(leg => drawn(toWorld(pos, R, leg.neutral))), zL = rig.legs.map(leg => -leg.neutral[2] * S);
+    const NW = rig.legs.map(leg => drawn(toWorld(pos, R, leg.neutral)));
     const offs = offsets(gp.lag, st.dir), tol = GAIT.tol * rig.reachH * S;
     const errs = feet.map((F, i) => F.mode === 'stance' ? Math.abs((F.q[0] - NW[i][0]) * -F.nq[1] + (F.q[1] - NW[i][1]) * F.nq[0]) : 0);
     const need = errs.some(e => e > tol) || feet.some(F => F.mode === 'swing') || (!st.air && st.blocked);
-    const rate = st.air ? 0 : moving ? 1 / gp.T : need ? 1 / gp.Tmax : 0;
+    const rate = st.air ? 0 : moving ? 1 / gp.T : need ? 1 / gp.Trest : 0;
     // (starting from a stop: the clock set just before the lift-off of the foot furthest behind where it goes - from
     // standing, a trailing hind foot, as the sequence starts; waiting for the offsets, the first foot lifted 0.75 s
     // after the start, 40 cm behind, its leg folded to its limit)
@@ -454,31 +612,41 @@
       const k = V.scale(kD, Math.sign(zL[i] - h[2]) || 1), b = V.dot(e, k), sl = -b + Math.sqrt(Math.max(0, b * b - r * r + r2 * r2));
       return V.scale(k, sl);
     };
+    // (the way ahead, found before the drive - or now: the keys let go, the way it goes as it stops; as they point)
+    const wayAhead = () => way || (way = buildWay(vS, vAim, gp.Tsw));
     // ---- the feet
     // where a swing aims: the leg's neutral place where the body will be at the touchdown, half the stance's travel
-    // further (Raibert's neutral point), on the surface nearest to it that the leg will reach
+    // further (Raibert's neutral point) - along the way ahead -, on the surface nearest to it that the leg will reach
     // (`keep`: a swing's target - a fresh aim far from it, the one it has is kept while it is still footing the leg
     // reaches: down stairs the aim went from one step to the next two on mid-swing, 47 cm, the foot jerked after it)
     const aim = (i, tLeft, keep) => {
-      // (as far ahead as 0.35 of the reach at most: going on up a wall's face at full speed, the top was out of reach)
       // (where the keys want it: blocked, its feet look for holds that way - up into a chimney from under it)
-      const vw = st.want || st.vC, vl = Math.hypot(vw[0], vw[1]), k = tLeft + (moving ? gp.Tst / 2 : 0);
-      const om = Math.min(1, 0.35 * rig.reachH * S / Math.max(1e-6, vl * k)), off = [vw[0] * k * om, vw[1] * k * om, 0], leg = rig.legs[i];
-      const kT = k > 1e-6 ? tLeft / k : 0, hT = drawn(V.add(hipW[i], V.scale(off, kT))), hM = drawn(V.add(hipW[i], off)), out = [tB[0] * leg.fx, tB[1] * leg.fx];
-      let fh = foothold(rig, inp, drawn(V.add(toWorld(pos, R, leg.neutral), off)), hM, nB, dzOf(leg), out, hT);
+      wayAhead();
+      const tr = travel(vS, vAim, tLeft), leg = rig.legs[i], gM = wayAt(way.off + tr.s + halfStance(tr.v)), gT = wayAt(way.off + tr.s);
+      const hT = drawn(toWorld(gT.p3, gT.R, leg.hip)), hM = drawn(toWorld(gM.p3, gM.R, leg.hip)), out = [gM.t[0] * leg.fx, gM.t[1] * leg.fx];
+      let fh = foothold(rig, inp, drawn(toWorld(gM.p3, gM.R, leg.neutral)), hM, gM.n, dzOf(leg), out, hT);
       if (keep) { const kq = drawn(keep);
         if (!fh || Math.hypot(fh.q[0] - kq[0], fh.q[1] - kq[1]) > GAIT.jump * rig.reachH * S) {
-          const kh = foothold(rig, inp, kq, hM, nB, dzOf(leg), out, hT);
+          const kh = foothold(rig, inp, kq, hM, gM.n, dzOf(leg), out, hT);
           if (kh && Math.hypot(kh.q[0] - kq[0], kh.q[1] - kq[1]) < 1) fh = kh; } }
-      feet[i].aimNone = !fh;
       return fh ? { q: fh.q, nrm: fh.nrm, z: zL[i], none: false } : { none: true };
     };
     // a leg near its limits: the ankle nearer the hip than the folded leg reaches, or nearly as far as the stretched one
     const Dlim = (i, p, an, far) => { const F = feet[i], d = V.len(V.sub(ankleW(p || F.pos, an || F.an), hipW[i])) / S; return (!far && d < Math.abs(rig.f - rig.t) + 6) || d > 0.95 * (rig.f + rig.t); };
     const startSwing = (i, T, a) => {
       const F = feet[i];
-      Object.assign(F, { mode: 'swing', u: 0, T, from: F.pos.slice(), nFrom: F.an.slice(), to: lift(a.q, a.z), nTo: a.nrm.slice(), H: null, lastLift: st.t, pend: null, snap: null });
+      Object.assign(F, { mode: 'swing', u: 0, T, from: F.pos.slice(), nFrom: F.an.slice(), to: lift(a.q, a.z), nTo: a.nrm.slice(), H: null, lastLift: st.t, pend: null, snap: null, da: null });
       F.aimF = F.to.slice(); F.nAimF = F.nTo.slice();
+      // (the surfaces facing opposite ways - a thin plate's underside and top: round the end nearer the middle between
+      // the two places, the way out of the level there; none there, over the body's up)
+      let d = swingDa(F);
+      if (Math.abs(d) > 170 * D2R) {
+        const m = drawn(V.lerp(F.from, F.to, 0.5)), sides = [1, -1].map(sg => { const a = Math.atan2(F.nFrom[1], F.nFrom[0]) + sg * Math.PI / 2, u = [Math.cos(a), Math.sin(a)];
+          const r = solid(m[0], m[1]) ? SF.leave(solid, m, u, 40) : null; return { sg, r: r == null ? Infinity : r, up: dot2(u, nB) }; });
+        const b = sides[0].r !== sides[1].r ? (sides[0].r < sides[1].r ? sides[0] : sides[1]) : (sides[0].up >= sides[1].up ? sides[0] : sides[1]);
+        d = b.sg * Math.abs(d);
+      }
+      F.da = d;
     };
     // a foot let go at its leg's limit is dragged by it: toward the hip, to `hold`; where that is inside the level, round
     // the circle of `hold` about the hip, up (the body's up), to the nearest free point - over the top, round its edge,
@@ -528,7 +696,7 @@
       // (folded is fine: falling onto it, the body is lifted off by the legs as they stand)
       if (!Dlim(i, F.pos, ex.nrm, true) && !Dlim(i, ahead(F.pos), ex.nrm, true)) { F.mode = 'stance'; F.q = ex.q; F.nq = ex.nrm; F.an = ex.nrm.slice(); } else { F.drag = true; F.pos = dragTo(i, F.pos).p; }
     };
-    const swingT = () => Math.max(GAIT.minSwing, moving ? gp.Tsw : (1 - GAIT.dutyWalk) * gp.Tmax);
+    const swingT = () => gp.Tsw;
     if (st.air) {
       // (a foot standing - from before, or met the level in the air - stands while its leg reaches it: off a ledge the
       // hind feet on its edge, the body falling away; let go, none)
@@ -540,16 +708,30 @@
         if (!F.drag && (F.probe || F.ta > 0.3)) { const T = swingT(), a = aim(i, T); if (!a.none) { startSwing(i, T, a); continue; } }
         airFoot(i); F.probe = true; }
       const nSw = () => feet.filter(F => F.mode === 'swing').length, maxSw = gp.duty >= 0.7 ? 1 : 2;
-      for (let i = 0; i < 4; i++) {
+      // (the standing feet taken by their kinematic margin - how far the body can still go the way it goes before the
+      // leg lets go at `hold` -, the least first: the free gait's rule, McGhee & Iswandhi 1979. Taken in their order,
+      // the left front foot stepped again and again up a wall, the one swing of the crawl always its, while the right
+      // front one, left at the wall's foot, waited 1.7 s, its leg stretched to its limit - then one 160 cm swing past
+      // its hip, its knee whipped round at 6000 m/s^2 at 1/10x)
+      const uV = vS > 1 ? [st.vC[0] / vS, st.vC[1] / vS] : null, Rm = 0.92 * reachOf(rig);
+      const margin = i => { if (!uV || feet[i].mode !== 'stance') return Infinity;
+        const e = V.sub(hipW[i], ankleW(feet[i].pos, feet[i].an)), ed = e[0] * uV[0] + e[1] * uV[1];
+        return -ed + Math.sqrt(Math.max(0, ed * ed - (V.dot(e, e) - Rm * Rm))); };
+      const order = [0, 1, 2, 3].map(i => [i, margin(i)]).sort((a, b) => a[1] - b[1]).map(o => o[0]);
+      for (const i of order) {
         const F = feet[i];
         if (F.mode !== 'stance') continue;
         const crossed = Math.floor(phi0 - offs[i]) < Math.floor(st.phi - offs[i]);
         if (crossed && (moving || errs[i] > tol || st.blocked)) F.pend = st.phi;
         if (F.pend != null && st.phi - F.pend > 0.15) F.pend = null;
-        // (out of the leg's reach, or far from its place: up now; a lift leaves `keep` feet standing at least)
+        // (out of the leg's reach, or far from its place - behind it, the way it goes: up now; a lift leaves `keep` feet
+        // standing at least)
         // (or its leg near folded: lifted from nearer the hip, up a stair's step under it, the foot had no room to rise)
+        // (ahead of it is where the way ahead puts a foot: up a wall's foot, the body still behind, a front foot was
+        // lifted as soon as it was down)
         const over = Dlim(i), near = V.len(V.sub(ankleW(F.pos, F.an), hipW[i])) < rF + 0.5 * kF;
-        const forced = over || near || errs[i] > 0.55 * rig.reachH * S, left = nStance() - 1 >= DRIVE.keep;
+        const behind = !uV || !moving || dot2([F.q[0] - NW[i][0], F.q[1] - NW[i][1]], uV) < 0;
+        const forced = over || near || (errs[i] > 0.55 * rig.reachH * S && behind), left = nStance() - 1 >= DRIVE.keep;
         if (!((F.pend != null && nSw() < maxSw && left) || (forced && nSw() < 2 && st.t - F.lastLift > 0.1 && (left || over)))) continue;
         const T = swingT(), a = aim(i, T);
         // (no footing in reach: a leg past its limit lets go, else it stands; footing where it stands: no step)
@@ -578,21 +760,21 @@
           const w = smooth((F.u - F.snap.u) / Math.max(1e-6, 1 - F.snap.u)), S0 = F.snap;
           F.to = V.lerp(S0.p, S0.q, w); F.nTo = norm2([lerp(S0.n[0], S0.nq[0], w), lerp(S0.n[1], S0.nq[1], w)]);
         }
-        // the lift: off the surfaces it leaves and reaches (their normals' mean), at least GAIT.lift, more where the level
-        // between is nearer than the path
-        const nl = norm2([F.nFrom[0] + F.nTo[0], F.nFrom[1] + F.nTo[1]]), n3 = [nl[0], nl[1], 0];
+        // the lift: off the surface it leaves, onto the one it reaches (along their normals, turned between as it is
+        // carried), at least GAIT.lift, more where the level between is nearer than the path
+        F.da = swingDa(F);
         let need = GAIT.lift * rig.kneeH * S;
-        const at = u => V.lerp(F.from, F.to, mj(u));
+        const at = u => V.lerp(F.from, F.to, carryU(u));
         for (let k = 1; k < 8; k++) {
-          const u = k / 8, b = bump(u); if (b < 0.25) continue;
-          const d = drawn(at(u)), h = SF.along(solid, d, nl, 0.8 * rig.height * S, rig.height * S);
+          const u = k / 8, b = humpU(u); if (b < 0.25) continue;
+          const nl = swingN(F, carryU(u)), d = drawn(at(u)), h = SF.along(solid, d, nl, 0.8 * rig.height * S, rig.height * S);
           if (!h) continue;
           need = Math.max(need, (GAIT.clear * rig.kneeH * S - dot2([d[0] - h.q[0], d[1] - h.q[1]], nl)) / b);
         }
         // (the lift follows what it needs through a critically damped filter: its speed does not step - a first-order
         // one turned the foot's path at once, a kink seen at 1/4x)
         if (F.H == null) { F.H = need; F.Hv = 0; } else [F.H, F.Hv] = spring(F.H, F.Hv, need, 45, 1, dt);
-        F.pos = V.madd(at(F.u), n3, Math.max(0, F.H) * bump(F.u));
+        { const nl = swingN(F, carryU(F.u)); F.pos = V.madd(at(F.u), [nl[0], nl[1], 0], Math.max(0, F.H) * humpU(F.u)); }
         // (its ankle kept out of the folded leg's reach about the hip: pushed off it in the leg's plane, by a smooth
         // max - a lift cut short for the whole swing where its end came under the hip, up a stair's step, dragged the
         // foot through the step's edge)
@@ -607,8 +789,8 @@
     // ---- the feet's claws: spread on the surface (grip 1) along it, curled in as a foot swings; the ankle's normal
     // eased from the surface left to the one reached (smoothly)
     feet.forEach(F => {
-      const gT = F.mode === 'stance' ? 1 : F.mode === 'swing' ? 1 - 0.85 * bump(F.u) : 0.8, k = 1 - Math.exp(-dt / 0.04);
-      const nT = F.mode === 'stance' ? F.nq : F.mode === 'swing' ? norm2([lerp(F.nFrom[0], F.nTo[0], mj(F.u)), lerp(F.nFrom[1], F.nTo[1], mj(F.u))]) : nB;
+      const gT = F.mode === 'stance' ? 1 : F.mode === 'swing' ? 1 - 0.85 * humpU(F.u) : 0.8, k = 1 - Math.exp(-dt / 0.04);
+      const nT = F.mode === 'stance' ? F.nq : F.mode === 'swing' ? swingN(F, carryU(F.u)) : nB;
       F.grip += (gT - F.grip) * k; F.an = norm2([F.an[0] + (nT[0] - F.an[0]) * k, F.an[1] + (nT[1] - F.an[1]) * k]);
     });
 
@@ -631,10 +813,13 @@
       // (where the foot was drawn, in the body's frame: a foot let go in the air starts from there)
       F.drawnM = toModel(pos, R, foot);
       return { id: leg.id, hip: toWorld(pos, R, h), base: toWorld(pos, R, base), knee: toWorld(pos, R, knee), ankle, foot,
-        grip: F.grip, an: F.an.slice(), miss: Math.max(0, D - Dmax, Dmin - D), mode: F.mode };
+        grip: F.grip, an: F.an.slice(), miss: Math.max(0, D - Dmax, Dmin - D), mode: F.mode, to: F.mode === 'swing' ? F.to.slice() : null };
     });
+    // (the way ahead, as the feet were aimed by it this step - for the playground's overlay; held keys: every step)
+    if (!st.air && cl) wayAhead();
     st.pose = { pos, R, pitch: st.pitch, facing: st.facing, gear: st.gear, legs, gp, air: st.air, attached: !st.air,
-      speed: st.air ? Math.hypot(st.v[0], st.v[1]) : vS, seat: toWorld(pos, R, rig.cradle.c) };
+      speed: st.air ? Math.hypot(st.v[0], st.v[1]) : vS, seat: toWorld(pos, R, rig.cradle.c),
+      way: way ? way.pts.map(g => ({ p: g.pb.slice(), a: g.a })) : null };
     return st.pose;
   }
 
@@ -746,6 +931,6 @@
     return { parts: order, S, zRef: pos[2], P, toViewer, palette };
   }
 
-  Rock.crawler = Object.assign(Rock.crawler || {}, { DEFAULT, STANCE, GAIT, BODY, DRIVE, FOOT, PALETTE, build, gaitParams, create, place, step, project, frame });
+  Rock.crawler = Object.assign(Rock.crawler || {}, { DEFAULT, STANCE, GAIT, BODY, DRIVE, WAY, FOOT, PALETTE, build, gaitParams, create, place, step, project, frame });
   (Rock.modules = Rock.modules || {}).crawler = crawlerModule;
 })(globalThis.Rock = globalThis.Rock || {});

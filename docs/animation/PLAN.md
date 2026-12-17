@@ -734,3 +734,129 @@ prediction for a release or, not wound up, a tap. Release windows (a 16 m pitch 
 (was 1.06-1.14), from behind 0.80-1.10 (was 1.06-1.14); every predicted hit as hit. swing selfTest 13/13.
 - Open: a tap during a swing's fade-out strikes at the old swing's aim (not steered); the prediction of a tap takes the
   body's frame of this frame for the next one's.
+
+**2026-12-17, four shots.** The user: aiming, the path is not to change continuously every frame - four discrete steps,
+many places of the pod giving the same path off the bat. The way off the bat snapped to one of four (`shotStep` 30 deg
+apart: the ideal shot, one below, two above), its speed the charge's (SOURCES.md, "The meet"). Pitched at 0.6 / 0.95 /
+1.4 m: the predicted level -1 / 0 / 2 kept frame to frame, each as hit (22.3 / 24.7 / 24.7 m/s at the predicted point).
+- Open: the speed still grows with the charge while winding up (the strength dosed by the hold).
+
+**2026-12-17, the Crawler: quicker legs, the way ahead.** The user: its movement snappier, more precise, the legs
+quicker; where a foot goes put better ahead the way it moves - its case ran into the level. Measured first (HEAD at 1
+m/s: at a wall's foot the front feet 13 and 32 cm up the wall while the body was rolled 3-10 deg, its case into the wall
+at 0.85 m/s; up a 1.2 m step stuck; a 0.23 s swing; at 2 m/s it held 1.24 m/s), then in three phases, each shown:
+- The swing: a fixed time, 0.15 s at size 1 (Halbertsma 1983; the Leg swing and Step length sliders), lifted off its
+  surface, carried on a minimum-jerk path, put down along its normal (`ease.carry`, `ease.hump`, shared). 2 m/s held.
+- The way ahead (Kalakrishnan et al. 2011, Jenelten et al. 2020, as a method): a ghost of the body walked ahead over the
+  level by its own rules (`fitPose` shared by both); the feet aim at its stance where the body will be, at the speed it
+  will have (`travel`, `halfStance`); the "Crawler's way" checkbox draws it. The body raised over an edge (`clearUp`).
+- The drive along it where it rises off the body's surface, braking twice as hard as it speeds up to a stop at its end
+  (at 0.3 of the speed at least); the rise over an edge apart from the fit's spring and within the legs' reach; the
+  lift-offs in the order of the legs' kinematic margin, a leg lifted out of its turn only far behind its place (McGhee &
+  Iswandhi 1979's free gait, [W]). Tried and dropped (measured): the speed capped by the way's turn (slower round a
+  corner, longer in contact: the Crawler level 0.22 -> 0.85 s), the roll's spring 9 -> 13 rad/s (the obstacle level
+  0.07 -> 0.52 s), the drive's rise above the body capped (the step stuck again), the way ended at a jump of the ghost
+  (out through a slab: the body stopped halfway, 0.46 m/s).
+- Measured, HEAD -> now (SOURCES.md, "The Crawler"): case contact gone on flat, wall, step, the Test and obstacle levels
+  and the Crawler level at 1 m/s (1.24 s -> 0, 0.84 -> 1.05 m/s); the step from 8 starts all over; at 1/10x up a wall
+  the largest acceleration 2 522 -> 2 269 m/s^2, p99 everywhere 3-4x HEAD's by the quicker swing.
+- Open: at the top of a thin slab's end face the ghost finds no footing over it - the body creeps on and drops ~1 m
+  onto the top (the room, 0.6 s in the air; HEAD stopped there for 10 s); the pillar under the Crawler level's slab:
+  0.16-0.34 s of case contact at 0.95 m/s or a 0.16 s swing; hanging by two feet over the ceiling's gap it can fall
+  (seen once at 0.95 m/s, by the phase of its steps); held on after a fall, the speed kept along the body's mid-air roll
+  (378 u/s once: swings of 0.03 s, a foot at 7 193 m/s^2); a hind knee at 1/4x on the Test level's pit, 3 569 m/s^2 in
+  one frame where its swing turns.
+
+**2026-12-17, the reaction time and three shots or more.** The user: the hit to take the player's reaction time to what
+is drawn into account - settable, 200 ms by default: the aim and the path off the bat drawn 200 ms before they happen;
+and through the pod's whole fall mostly one path was seen - at least three wanted. Measured first: winding up as a pod
+came, the predicted level stayed one for 0.3-0.4 s of the releases that hit and the others showed for 1-3 frames (3, 6,
+12, 20 m ahead, 6 m behind) - every early release waited at its load until the pod was where the centre of percussion
+would be, so all met it at one place. Now (SOURCES.md, "The meet", Woods et al. 2015):
+- The reaction (`BLS.react`, the Seed pod card's Reaction time): the yellow path is what a release - or a tap - the
+  player starts now gives when it lands that much of the player's time later (x the playback rate: at 1/4 x 50 ms of
+  the game's); the prediction winds up on for those frames with the meet the game will ask for in each.
+- The window: the pod's way through her reach (the envelope of 7 aims' contact; ended at a bounce) is met over the whole
+  window of releases that reach it - the wait shrinking from 0.3 s to none as the meeting slides along the way -, and
+  the release's place in that window sets the level, a quarter each: the earliest 2, then 1, 0, the latest -1. The
+  level is the meet's at the release, carried to the hit (the hit as predicted, not a rounding of the hit's own way).
+- Measured (a release scan every 16 ms against the prediction 200 ms before): every pitch all four levels, 80-192 ms of
+  releases each; 156 of 159 as predicted (the 3 a frame from an edge); running 32 / 32; 1/4 x 32 / 32; 1/10 x 4 / 4;
+  mode 'jump' (the strike by itself at a full charge) as predicted. Tried and dropped: the reach from the aim being
+  tried (it moved 21-31 u with it: the pod's way jumped between frames, the 3 m lob's levels out of order and gaps).
+- Open: the speed still grows with the charge while winding up; at the window's end the meet's aim target steps 20-40
+  deg in a frame as it lets go (as before; the aim's spring carries it); the window's first frame twice predicted a hit
+  that missed; the lead counts this frame's length for every frame to come; winding up near a pod the prediction now
+  runs 13 meets a frame (headless, 0.2-1.5 ms a frame more on average).
+
+**2026-12-17, how long a path must show (the analysis, before the work).** The user: how long each path has to be on
+the screen to make sense for play. The releases that give one level lasted 80-192 ms at 1 x (the straight shot, 0, the
+shortest: 80-112), the whole window of four 0.38-0.53 s (the pod's way through her reach + `SWING.wait`, 0.3 s); at
+1/4 x four times, at 1/10 x ten times as long in the player's time - slowed down it is easy, so play is judged at 1 x.
+Two ways to use the path (SOURCES.md, "The hit's timing"):
+- Reacting to it (see the wanted path, let go): it works if the whole loop - the reaction (simple 213-231 ms, Woods
+  2015; choosing whether this is the one is a go/no-go, slower: ~280-400 ms) + the system's delay (a frame's wait in
+  the browser up to 16.7 ms, a keyboard 23-38 ms, the display: ~40-80 ms in all, an estimate) - falls in [lead, lead +
+  band]. With a lead of 200 ms the player is 120-280 ms late: one or two levels lower than the one reacted to.
+- Timing it ahead (the levels come in a fixed order, 2 -> 1 -> 0 -> -1: a rhythm task): the delays are compensated and
+  a constant lead is learned; what counts is the band against the timing's spread sigma. Best in a lab ~6 ms (a real
+  ball), 10-12 ms tapping a screen (Brenner & Smeets 2015); osu!mania's GREAT +-34..64 ms; fighting games: one frame
+  (16.7 ms) very hard. Assumed (not measured): sigma 20-30 ms practised, 40-60 casual. Aimed at the middle, the chance
+  of the level wanted is erf(band / (2 sqrt2 sigma)): 80 ms -> 75 % (sigma 35) / 58 % (50); 112 -> 89 / 74; 144 -> 96 /
+  85; 192 -> 99 / 95. 90 % needs a band of ~3.3 sigma: 115-165 ms.
+- A floor from motor control: ~110-120 ms from a change on the screen to a correction of a movement under way, ~170 ms
+  with the meeting point fixed (Brenner & Smeets 2015) - a shorter band can only be hit by rhythm, not by seeing it. The
+  same study: the last ~116 ms of a target's acceleration are ignored - a falling pod is met late, toward -1.
+- Recommended: the narrowest band >= 120 ms (150 ms aimed for); for four levels a window of >= ~600 ms, in today's
+  ~400-500 ms three of ~150; the lead the human part plus the system's (a slider apart, or a test that measures both);
+  a constant lead matters more than an exact one (+-50 ms jitter: no measurable effect, Schmid & Halbhuber 2023).
+  Levers: a longer wait, bands by time, three levels when the window is short, a tolerance at a band's edge, every
+  path at once with the current one bright, a click at a level's change (tapping to tones is steadier than to flashes;
+  a moving target nearly as good, Hove et al. 2012).
+
+**2026-12-17, the hit's timing (the work).** The user: record it all, work by the recommendations, add a UI to set it
+with what to expect of each combination. Now (SOURCES.md, "The hit's timing"; THE TIMING, the Hit timing card):
+- The lead = the reaction (`TIM.react`, 200 ms, moved here from the Seed pod card - a stored one carried over) + the
+  system's delay (`TIM.lag`, 50 ms, an estimate): a way is drawn that long of the player's time before a release
+  started on seeing it lands.
+- Lit at the middle (`TIM.mid`): the way drawn is the one at uS = u - 1/2n, so a reaction of exactly the lead lands in
+  the middle of its releases (lit at their first, the reactions quicker than the lead - half - landed a way early).
+  Before the first way's middle the prediction is dim: every way faint, none bright, no label. Within a window the lit
+  way never steps back (a release's u jitters ~0.01 between frames: at 1/10 x a way was lit twice at an edge).
+- How many ways, and the wait: on the pod's first whole way through her reach the meet holds the wind-up on and samples
+  the window every 3 frames up to 1 s (`winProfile`: the time, Tc - Ta, Tc - Tb) - it does not pass evenly (the
+  charge lengthens Tc and moves the reach: 0.81-1.19 x the pod's pass + the wait). Its edges for a wait W and n ways
+  are where (Tc - Ta + W) / (Tb - Ta + W) crosses i / n (`edgesOf`); auto (`TIM.levels` 0) takes four if each is
+  `TIM.band` (120 ms) or more, else three, the wait stretched for three up to `TIM.waitMax` (0.45 s; bisected) - three
+  at least, the user's; 1-4 fixed keep the wait as set. Kept for the pod until it is hit (`swing.update` takes the
+  wait from the caller, `inp.wait` its most).
+- Ghosts (`TIM.ghosts`, on): the other ways faint and dashed, every way while dim; under the label a bar of the window,
+  a segment a way, the lit one bright, a cursor where a release now would land. Click (`TIM.click`, off): a tick as the
+  lit way changes, higher for the higher way (tapping to tones is steadier than to flashes, Hove et al. 2012).
+- Measure my reaction: 8 yellow and 4 blue in a random order, J / X / Space at yellow, nothing at blue (a go/no-go -
+  choosing whether this is the way); the median - lag sets the reaction, the spread goes to the card. Headless, answers
+  of 300 +- 40 ms and one press at blue: measured 310 ms, +-19, the reaction set to 260.
+- The card: presets Lenient (bands 170 ms, wait 0.4-0.6 s, ghosts, click), Standard (the defaults), Demanding (four
+  ways, no ghosts); the sliders; and what to expect from the last pod's window: its length and its ways in ms (and a
+  stretched wait), a verdict at 110 / 150 / 200 ms of the narrowest, the chance of the way wanted at sigma 25 and 50 ms
+  (and at the test's spread), what the lead means under 250 / 250-330 / over, the middle, the wait, ghosts and click,
+  the playback rate.
+- Measured (Standard, 1 x, a release at each lit way's onset + the lead): 16 / 16 as drawn; 475 (a 3 m lob) 4 ways of
+  160 / 144 / 112 / 192 ms; 550 3 of 176 / 144 / 208; 700 (12 m) 3 of 144 / 128 / 176, the wait 0.313 s; 900 3 of
+  144 / 112 / 176, 0.342 s; 250 (from behind) 3 of 176 / 128 / 160, 0.304 s; 48-144 ms to the nearer edge. 1/4 x 9 / 9
+  and 1/10 x 9 / 9 (+-40 ms of the game's around onset + lead); running 9 / 9; mode 'jump' as predicted. Lenient at
+  12 m: 3 ways of 176 / 176 / 224 ms, the wait 0.472 s; Demanding: 4 of 96 / 96 / 80 / 144, 32-48 ms to an edge.
+- Tried and dropped: the ways from the window's length at the latch (win / (1 + sT): sT 0 or 0.09 - four short ways at
+  550, two at 700 and 900) and from two points of its pace (1 or 0.81: it is not even) - the profile instead. A
+  tolerance at a way's edge: a symmetric one cannot know which way was meant, a one-sided one is a longer lead. Ways
+  by time: u is already even in time at a constant charge; the unevenness is the charge's, which the profile takes in.
+- Open: the lead's simulation, ~2.4 ms a frame winding up near a pod (headless; ghosts within the noise); a wind-up
+  started inside the window lights its first way late (Lenient, 12 m: 16 ms to the edge); the narrowest way can come
+  out a frame under `band` (16 ms steps); the plan for a pod assumes the wind-up held (a tap's window is another); the
+  lag is an estimate - the test measures the sum.
+
+**2026-12-17, the other ways as arrows.** The user: much shorter sketches of the ways, so that it shows which way each
+goes. The window's other ways (`TIM.ghosts`) are now their first `GHOST.len` 2 m only - on screen 40 px at least, as
+long as the lit way at most - with an arrowhead, solid and faint; simulated 0.6 s, to their first bounce (was 3 s, three
+bounces, drawn to `BLS.pathLen`). The lit way is drawn whole as before. Seen headless at the default zoom and at 4 x:
+dim, three arrows from the meeting point; lit, the way and two arrows.

@@ -14,9 +14,9 @@
   button:hover { background: #34474f; }
   button.on { background: #e0a030; color: #1a1a1a; border-color: #e0a030; }
   input[type=range] { width: 130px; }
-  #phys .row, #crawl .row, #swing .row, #ball .row { display: grid; grid-template-columns: 104px 1fr 72px; gap: 6px; margin: 2px 0; }
-  #phys .row input, #crawl .row input, #swing .row input, #ball .row input { width: 100%; }
-  #phys .row span:last-child, #crawl .row span:last-child, #swing .row span:last-child, #ball .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  #phys .row, #crawl .row, #swing .row, #ball .row, #timing .row { display: grid; grid-template-columns: 104px 1fr 72px; gap: 6px; margin: 2px 0; }
+  #phys .row input, #crawl .row input, #swing .row input, #ball .row input, #timing .row input { width: 100%; }
+  #phys .row span:last-child, #crawl .row span:last-child, #swing .row span:last-child, #ball .row span:last-child, #timing .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   summary { cursor: pointer; list-style: none; }
   .bar { max-height: calc(100% - 20px); overflow-y: auto; }
   #hud { position: absolute; right: 12px; top: 10px; background: #1e2a32e8; border: 1px solid #2f3f49; border-radius: 8px; padding: 6px 10px; font: 13px ui-monospace, monospace; }
@@ -58,7 +58,7 @@
       <button id="pause" title="P">Pause</button>
       <button data-rate="1" class="on">1×</button><button data-rate="0.25">¼×</button><button data-rate="0.1">1/10×</button>
       <button id="follow">Follow player</button>
-      <label><input type="checkbox" id="box"> collision box</label>
+      <label><input type="checkbox" id="box"> collision box</label> <label title="the Crawler's way ahead: where its body will be (a ghost every 20 cm) and where its swinging feet go"><input type="checkbox" id="crWay"> Crawler's way</label>
     </div>
   </div>
   <details class="card" id="crawlCard" open>
@@ -82,6 +82,18 @@
     <div class="row"><label><input type="checkbox" id="ballShow" checked> show the paths (the pitch, a release or a tap now)</label> <button id="ballReset">Defaults</button></div>
     <div class="row help" id="ballInfo"></div>
   </details>
+  <details class="card" id="timeCard" open>
+    <summary><h3 style="display:inline">Hit timing</h3></summary>
+    <div class="row"><button data-tpre="easy">Lenient</button><button data-tpre="std">Standard</button><button data-tpre="hard">Demanding</button></div>
+    <div class="row help" id="timePre"></div>
+    <div id="timing"></div>
+    <div class="row"><label><input type="checkbox" id="tmMid" checked> a reaction to a way lands in its middle</label></div>
+    <div class="row"><label><input type="checkbox" id="tmGhost" checked> the other ways as arrows and the window's bar</label></div>
+    <div class="row"><label><input type="checkbox" id="tmClick"> a click as the way changes</label></div>
+    <div class="row"><button id="tmTest">Measure my reaction</button> <button id="timeReset">Defaults</button></div>
+    <div class="row help" id="tmTestOut"></div>
+    <div class="row help" id="timeInfo"></div>
+  </details>
   <details class="card" id="speedCard" open>
     <summary><h3 style="display:inline">Speed curve</h3></summary>
     <div id="speedCurve"></div>
@@ -103,7 +115,7 @@
   <div class="card help">
     ← → or A D: run · hold Shift: walk · ↑ W Z or Space: jump · C: front aerial (test) · R: back to the start<br>
     J or X: the bat swing - hold to wind up (longer = stronger, strong ones two-handed), release to strike; aim with the arrows held with it: ↑ up, ↓ down, with ← or → the diagonals (↑ does not jump then)<br>
-    B: the Crawler pitches a seed pod in front of her (its flight drawn); in reach the swing aims at it (above the ideal place up, below it down); the path a release now (winding up) or a tap now (not) would send it on is drawn with its bounces<br>
+    B: the Crawler pitches a seed pod in front of her (its flight drawn); in reach the swing aims at it (the earlier the release, the higher the way); the path a release now (winding up) or a tap now (not) would send it on is drawn with its bounces, the other ways as short faint arrows - how many ways, how long each shows and the reaction to it: Hit timing<br>
     Tab: the keys drive the other one - her or the Crawler: ← → ↑ ↓ / A D W S point the way it goes (held along a surface it keeps on round its corners; toward a wall it climbs it; up under a chimney it braces in it and climbs), Shift slow, Space lets go of a wall or a ceiling, R back to the start; it walks floors, slopes, walls and ceilings and goes from surface to surface where its legs reach<br>
     Falling at a wall, press toward it: wall slide · jump from it: wall jump<br>
     Steep ground (40-70°): walks up it in long steps as in crampons - on the steepest the bat's knob stabbed in as a dagger to steady her; over the top on her feet · jump: off it<br>

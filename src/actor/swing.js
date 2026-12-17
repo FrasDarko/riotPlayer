@@ -37,8 +37,9 @@
  *
  * update(st, inp, dt) -> events: the state machine. inp = { held, aim (deg, the keys' aim), allowed (a generator that can
  *   swing: idle, gait, air), mode ('hold' | 'jump'), charge (s to full), speed (x), D (s the strike a release starts
- *   waits at its load first, at most SWING.wait - the caller's timing) }. Events: { kind: 'strike' | 'contact'
- *   | 'end', c, two; contact: f, where between the last frame and this one the bat passed its contact (0..1) }.
+ *   waits at its load first - the caller's timing), wait (s, D's most; SWING.wait when not given) }. Events: { kind:
+ *   'strike' | 'contact' | 'end', c, two; contact: f, where between the last frame and this one the bat passed its
+ *   contact (0..1) }.
  * pose(rig, st, base, inp) -> the base pose with the swing on top. inp = { fo (fk options), air, moving (the gait: no
  *   weight shift), gripK (the bat turned in the fingers at a sprint: undone as the swing comes in), groundY (the floor
  *   under her, world y), frame (the body's frame in st.diag.fr with the swing out too) }.
@@ -216,7 +217,7 @@
       if (!held || (mode === 'jump' && st.c >= 1)) {
         // THE STRIKE: from where the wind-up is, toward this charge's contact and finish - after the wait asked
         Object.assign(st, strikePlan(st, spd));
-        st.D = clamp(inp.D || 0, 0, P.wait);
+        st.D = clamp(inp.D || 0, 0, inp.wait != null ? inp.wait : P.wait);
         st.plan = true; st.ph = 'strike'; st.t = 0; st.spin0 = st.L.b;
         ev.push({ kind: 'strike', c: st.cS, two: st.two });
       }
