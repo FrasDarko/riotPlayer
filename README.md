@@ -47,15 +47,17 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     trail and the contact (the bat's speed there, the charge, one or two hands) are drawn.
   - B: the Crawler pitches a seed pod in front of her (its flight drawn dashed); she watches it (her head on it). In
     reach the swing goes to it by itself - aimed where it will be - and released early the strike waits at its load
-    for it; the arrows aim with no pod near. Off the bat it goes one of three or four ways (30° apart: the ideal
-    shot, one below, one or two above), at the charge's speed - which one is set by when you release: the releases
-    that reach the pod are split into as many parts, the earliest meets it first on its way past her and sends it
-    highest, the latest lowest (a falling pod: met above the ideal place up, below it down). The way a release you
-    start now would send it on is drawn in yellow with its bounces and the speed, about 10 m of it - winding up a
-    release's, with the bat not wound up a tap's -, the other ways as short faint arrows (about 2 m: which way each
-    goes), and under it a bar: the ways left to right
-    as the releases come, the one drawn lit. A way lights so that reacting to it with your lead (the reaction time
-    and the system's delay, 250 ms by default) lands in the middle of its releases. The Seed pod card sets the
+    for it; the arrows aim with no pod near. Off the bat it goes up or down by when you release, at the charge's
+    speed: the releases that reach the pod, the earliest meets it first on its way past her and sends it highest, the
+    latest lowest (a falling pod: met above the ideal place up, below it down). Continuous aiming (the default): the
+    way turns evenly with the release's time, over 60° (±30° about the ideal shot; 90° in a slow lob, up to two steps
+    above) - a clear yellow arrow from where the bat will meet the pod shows the way a release you start now would send
+    it (winding up a release's, with the bat not wound up a tap's), drawn your lead (the reaction time and the
+    system's delay, 250 ms by default) ahead, so reacting to it lands the hit it shows. Discrete aiming (a box on the
+    Hit timing card; the way before): one of three or four ways, 30° apart, the releases split into as many parts;
+    the way drawn in yellow with its bounces and the speed, about 10 m of it, the other ways as short faint arrows
+    (about 2 m), and under it a bar: the ways left to right as the releases come, the one drawn lit; a way lights so
+    that reacting to it with your lead lands in the middle of its releases. The Seed pod card sets the
     distance it pitches from at most, the flight time, the point it pitches to (ahead of her, how high), the pod's
     size, gravity, bounciness, the bat's efficiency, the lift off the bat, the shots' angle step, the hit's reach and
     how long the paths are drawn; it also pitches, clears the pods and hides the paths.
@@ -63,11 +65,12 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
     timing"): three presets (Lenient, Standard, Demanding); the reaction time and the system's delay (their sum the
     lead); the ways - auto: four if each lasts the shortest way's time (120 ms by default, about the time to correct a
     movement under way), else three, the wait at the load stretched for them up to a limit - or 1-4 with the wait as
-    set; whether a reaction lands in a way's middle; every way at once with the bar; a click as the way changes.
+    set (with continuous aiming they set the range of the way and the wait); discrete aiming, and for it whether a
+    reaction lands in a way's middle, every way at once with the bar, a click as the way changes.
     "Measure my reaction": 12 flashes - J, X or Space on yellow, nothing on blue - set the reaction time from your
     median. Under them the card says what the settings give: the window and its ways' times (the last pod's), the
-    chance of the way you want, what the lead covers, how long the strike may wait, slowed down how long in your
-    time.
+    chance of the way you want (continuous aiming: how many degrees 10 ms of the release turn it, and the spread
+    that timing gives), what the lead covers, how long the strike may wait, slowed down how long in your time.
   - Her left hand is empty (it used to hold a bottle): it swings freely, holds out for balance on steep ground, lies
     flat on the steepest slopes and on the wall in a wall slide, its fingers resting half curled. Holding an item is
     kept for any item (`rig.ITEMS`, `rig.hold`).

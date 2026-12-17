@@ -254,7 +254,21 @@
     // over PL.h: Rock.actor.motion CROUCH), along at crouchV at
     // most (1.1 m/s: walking with bent hips and knees, Johnson et al. 2021 [M]); let go, she stands up where the
     // standing box has room - under a low ceiling she stays down; a jump from it only where she can stand
-    crouchH: 33, crouchV: 28 };
+    // (from a run - the user, 2026-12-17: not at once -: held, she slows at crouchDecel and crouches once down to the
+    // walk - the gait's switch to it, GAIT.switchDown: the run, the walk, then the crouch; till then she stands, her box
+    // too. 24 m/s^2, from 9.6 m/s in 0.3 s - the user: much faster than a sprint's -5 to -10 [W])
+    // (crouchH, the "Crouch height" slider, sets the pose's depth too: crouchDepth)
+    crouchH: 33, crouchV: 28, crouchDecel: 600 };
+  // the crouch's depth (M.CROUCH.depth) for the box's height: her drawn top (the head's, cm) 1 cm under the box's, as
+  // upright (175 in 176) and in the default crouch (131 in 132) - measured walking crouched, the highest of a cycle, by
+  // depth (1.2 the deepest: at 1.4 the swing's knee went past its limit and the soles 12 cm into the ground)
+  const CROUCH_TOP = [[0, 175.1], [0.2, 167.9], [0.4, 160], [0.6, 151.2], [0.8, 141.5], [1, 131.2], [1.2, 120.5]];
+  function crouchDepth(hU) {
+    const top = hU * 4 - 1, T = CROUCH_TOP;
+    if (top >= T[0][1]) return 0;
+    for (let i = 1; i < T.length; i++) if (top >= T[i][1]) return T[i - 1][0] + (T[i][0] - T[i - 1][0]) * (T[i - 1][1] - top) / (T[i - 1][1] - T[i][1]);
+    return T[T.length - 1][0];
+  }
   const STEP = 1 / 120;
   const keys = { left: false, right: false, jump: false, walk: false, cart: false, up: false, down: false, drop: false, swing: false };
   // (the keys she obeys: all of them while she is the one driven, none while the Crawler is - Tab, below)
@@ -360,9 +374,10 @@
     p.slide = p.climb ? null : slideOf(p, inp);
     if (!p.climb) { p.cbase = null; p.croom = p.croomT = null; }
     // crouching: down held on the ground (the bat's key takes it to aim); up again where the standing box has room
-    if (HK.down && !HK.swing && p.onGround && !p.climb && !p.slide && !p.cart) p.crouch = true;
-    else if (p.crouch && !boxHit(p.x, p.y, PL.w, PL.h)) p.crouch = false;
-    const ph = boxH(p), low = p.crouch && p.onGround;
+    p.duck = HK.down && !HK.swing && p.onGround && !p.climb && !p.slide && !p.cart;
+    if (p.duck && (p.crouch || Math.abs(p.vx) <= Rock.actor.motion.GAIT.switchDown * 25)) p.crouch = true;
+    else if (!p.duck && p.crouch && !boxHit(p.x, p.y, PL.w, PL.h)) p.crouch = false;
+    const ph = boxH(p), low = (p.crouch || p.duck) && p.onGround;
     if (p.slide && p.lock <= 0) {
       // (along the slope: the speed it came with - on the flat, all of it along)
       const a = p.slide.ang * Math.PI / 180, cs = Math.cos(a), sd = p.slide.side;
@@ -403,7 +418,9 @@
       // (flying off a slope: nothing pressed or pressing on, the speed it had is kept - the inertia)
       const keep = (p.cart && !p.onGround) || (p.slopeAir && !p.onGround && inp * p.vx >= 0 && Math.abs(p.vx) >= Math.abs(target));
       // (on the ground: the speed curves - SpeedCurve, edited in the "Speed curve" card; in the air: constant accA)
-      if (p.lock <= 0 && !keep) p.vx = p.onGround ? SpeedCurve.step(p.vx, target, dt, { run: PL.run, walk: PL.walk }, HK.walk || low)
+      // (slowing to the crouch: at crouchDecel down to its speed, then the walk's curve)
+      if (p.lock <= 0 && !keep) p.vx = p.onGround && low && Math.abs(p.vx) > PL.crouchV ? Math.sign(p.vx) * Math.max(PL.crouchV, Math.abs(p.vx) - PL.crouchDecel * dt)
+        : p.onGround ? SpeedCurve.step(p.vx, target, dt, { run: PL.run, walk: PL.walk }, HK.walk || low)
         : p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
     }
     p.coyote = p.onGround ? PL.coyote : Math.max(0, p.coyote - dt);
@@ -540,11 +557,14 @@
   // ------------------------------------------------------------ THE BALL - a seed pod (Rock.ball, src/ball.js; the user,
   // 2026-12-16): the Crawler pitches a pod in front of her (B) - its flight drawn ahead -; she hits it with the bat
   // where the barrel, as drawn, covers it in the strike's hitting part. She watches it (her head on it, swing.look);
-  // in reach the swing's aim goes to it (the meet, below) and the bat sends it one of up to four ways (the shot, below:
-  // by when the release came - the earliest up, the latest down) at (1 + q) x the bat's speed + q x its own (Nathan
-  // 2003). The path a strike would send it on is drawn with every bounce: winding up a release's, the swing out a
-  // tap's, the lead from now (THE TIMING, below) - the strike those frames would start (swing.releasePlan) and the pod
-  // stepped together, as the game steps them.
+  // in reach the swing's aim goes to it (the meet, below) and the bat sends it off by when the release came - the
+  // earliest up, the latest down (the shot, below) - at (1 + q) x the bat's speed + q x its own (Nathan 2003).
+  // CONTINUOUS AIMING (the user, 2026-12-18; the default): the way turns evenly with the release's time, and a clear
+  // arrow from where the bat will meet the pod shows the way a release now (winding up; the swing out, a tap), the lead
+  // from now (THE TIMING, below), would send it - no path. DISCRETE AIMING (TIM.discrete; the way before, 2026-12-17):
+  // one of up to four ways, a step each, and the path that way drawn with every bounce, the window's other ways as
+  // sketches and its bar. Either: the strike those frames would start (swing.releasePlan) and the pod stepped
+  // together, as the game steps them.
   const BALL_STORE = 'playerAnim.ball.v1';
   // (to: `ahead` of her and `high` above her feet - by default where the bat meets it in the strike forward, 0.6-0.7 m
   // ahead and 0.94 m up: one there from behind her would go by above the bat, it comes along with it [D]; size: the
@@ -564,8 +584,9 @@
   // levels the ways a window is split into (0: as many as fit with `band` ms each - the floor ~110-170 ms, the time to
   // correct a movement under way, Brenner & Smeets 2015 [M] -, three at least - the user's, 2026-12-17 -, a window too
   // short for three stretched by a longer wait, up to waitMax; else 1-4 with the wait as set); ghosts every way at once
-  // and the window's bar; click a tick as the way drawn changes
-  const TIM_STORE = 'playerAnim.timing.v1', TIM = { react: 200, lag: 50, mid: true, wait: 0.3, waitMax: 0.45, levels: 0, band: 120, ghosts: true, click: false }, TIM0 = Object.assign({}, TIM);
+  // and the window's bar; click a tick as the way drawn changes (mid, ghosts, click: discrete aiming's); discrete the
+  // aiming (false: continuous aiming - the levels set the way's range, highest to lowest, and the wait)
+  const TIM_STORE = 'playerAnim.timing.v1', TIM = { react: 200, lag: 50, mid: true, wait: 0.3, waitMax: 0.45, levels: 0, band: 120, ghosts: true, click: false, discrete: false }, TIM0 = Object.assign({}, TIM);
   try { const sv = JSON.parse(localStorage.getItem(TIM_STORE)) || {}, ob = JSON.parse(localStorage.getItem(BALL_STORE)) || {};
     if (sv.react == null && typeof ob.react === 'number') sv.react = ob.react;   // (on the pod's card before)
     for (const k in TIM) if (typeof sv[k] === typeof TIM[k]) TIM[k] = sv[k]; } catch (e) { /* none */ }
@@ -597,13 +618,14 @@
   const angAbout = (p, c, f) => { const P = prj(p), C = prj(c); return Math.atan2(C[1] - P[1], f * (P[0] - C[0])) / D2R; };
   // the angle a plan's centre of percussion makes about the shoulders at contact (as drawn; the frame's turn alone)
   const planAng = (plan, fr) => { const F = batFrame(fr, [0, 0], [0, 0]); return angAbout(Rock.actor.swing.planBat(plan, (plan.D || 0) + plan.Tc, F).cop, F.C0, faceOf(fr)); };
-  // THE SHOT - the pod off the bat (the user, 2026-12-17: aiming, the path is not to change every frame - four steps,
-  // many places of the pod giving the same path): its way one of up to four, BLS.shotStep deg apart - the ideal shot's
-  // (the aim forward, lifted), one below it, one and two above; fewer in a short window, LEVELS -: the level the meet
-  // gave the strike at its release (lv;
+  // THE SHOT - the pod off the bat. Its way about the ideal shot's (the aim forward, lifted) in levels of
+  // BLS.shotStep deg - one below it, one and two above; fewer in a short window, LEVELS. Continuous aiming (the user,
+  // 2026-12-18): any level between, evenly by the release's time (levelAt). Discrete aiming (the user, 2026-12-17:
+  // aiming, the path is not to change every frame - four steps, many places of the pod giving the same path): one of
+  // up to four whole levels. The level the meet gave the strike at its release (lv;
   // the user, 2026-12-17: through the pod's fall at least three of them - see THE MEET: by when in the window of
-  // releases that reach it the release came); for a pod the meet did not aim at, the one nearest the way the hit
-  // would give: the plan's aim lifted by lift x cos(aim), turned by where on the bat it was met (above the plan's
+  // releases that reach it the release came); for a pod the meet did not aim at, the way the hit would give (discrete
+  // aiming: the level nearest it): the plan's aim lifted by lift x cos(aim), turned by where on the bat it was met (above the plan's
   // contact higher, below lower, at most MEET.lean). Its speed the charge's - the bat's at contact in a strike forward (selfTest: 9.9 m/s a
   // tap, 17.9 a full charge) x the tempo, her running along it in it -: (1 + q) x that + q x the pod's in whole m/s
   // (Nathan 2003). c: her shoulders at the hit; vHer: her speed along x, vPod the pod's (m/s); lv: the meet's level or
@@ -643,7 +665,7 @@
   function shot(plan, fr, hit, c, vHer, vPod, lv) {
     const f = faceOf(fr), th0 = shotTh0();
     const th = lift(plan.frame) + clampN(wrapA(angAbout([hit[0], hit[1], 0], c, f) - planAng(plan, fr)), -MEET.lean, MEET.lean);
-    const k = lv != null ? lv : clampN(Math.round((th - th0) / BLS.shotStep), SHOTS[0], SHOTS[SHOTS.length - 1]), d = shotDir(k, f);
+    const kt = (th - th0) / BLS.shotStep, k = lv != null ? lv : clampN(TIM.discrete ? Math.round(kt) : kt, SHOTS[0], SHOTS[SHOTS.length - 1]), d = shotDir(k, f);
     return { d, k, v: shotV(d, plan.cS, vHer, vPod) };
   }
   // the strike hits from its weight on (its bat drawn within a few cm of the plan's)
@@ -718,6 +740,9 @@
   // the steps (MEET.its), aim: the aim alone (no wait, no level), reach: the envelope to use (the game's: ACT.reach) }
   const MEET = { near: 8, fade: 24, back: [100, 130], lean: 25, its: 3, look: 0.9, past: 0.6, in: 11, out: 5, gap: 0.12, env: 7, edge: 5 };
   const levelOf = (u, n) => u == null ? null : LEVELS[n][Math.min(n - 1, Math.floor(u * n))];
+  // (the level a release's place u gives - continuous aiming: from the window's highest at u 0 to its lowest at 1,
+  // evenly; discrete aiming: levelOf, a whole level each 1/n of the window)
+  const levelAt = (u, n) => u == null ? null : TIM.discrete ? levelOf(u, n) : LEVELS[n][0] + (LEVELS[n][n - 1] - LEVELS[n][0]) * clampN(u, 0, 1);
   function meetAim(st, keyAim, inp, h, fr, R0, t0, o) {
     const SW = Rock.actor.swing, A = SW.SWING.aim, none = { aim: keyAim, D: 0, k: 0 }, opt = o || {};
     if (!fr || !inp.allowed || (st.ph !== 'wind' && st.ph !== 'off') || !BALLS.length) return none;
@@ -830,7 +855,7 @@
           b.nLv = L.n; b.wLv = L.W; TSTAT = { P: P.length > 1 ? P : null, pass }; timInfo();
           if (L.W !== wait0) m = contact(rp.plan, rp.n, track, L.W); }
         const n = b.nLv != null ? b.nLv : TIM.levels || 3;
-        best.D = m.D * best.k; best.u = m.u; best.n = n; best.lv = levelOf(m.u, n); } }
+        best.D = m.D * best.k; best.u = m.u; best.n = n; best.lv = levelAt(m.u, n); } }
     return best;
   }
   // this frame's hits: the plan's barrel (the drawn one within a few cm of it from HIT_W on) swept since the last frame
@@ -869,7 +894,8 @@
   // then (its aim; at the release its wait and its level - the frames before one step of the aim from the frame
   // before's); from the strike's start frame by frame (update on the copy: its time, its weight) the plan's barrel
   // swept against the pod where it will be drawn, as ballsHit tests them - she and the pods where the game will have
-  // them (lookAhead). The way drawn the level of the release's place half a level earlier (TIM.mid): a reaction of the
+  // them (lookAhead). Continuous aiming: the way the level of the release's place (levelAt), its arrow drawn. Discrete
+  // aiming: the way drawn the level of the release's place half a level earlier (TIM.mid): a reaction of the
   // lead to its showing lands in the middle of its releases - before the first's middle none lit yet (wait: a reaction
   // to the first way's first showing would land at the window's edge, half of them before it). With TIM.ghosts the
   // window's other ways from the same meeting, faint - sketches of their start (the user, 2026-12-17: much shorter,
@@ -913,18 +939,20 @@
             // (uS: the place drawn - with TIM.mid half a level before the release's; the window's u moves evenly with
             // the release's time. The way lit never steps back within a window - the place jitters by ~0.01 between
             // the physics' steps: slowed down, a frame's flicker at an edge -, lit it stays lit)
-            const met = mtS.k > 0 && mtS.ball === b0 && mtS.u != null, uS = met ? mtS.u - (TIM.mid ? 0.5 / mtS.n : 0) : null, M = M0;
-            const same = met && M && M.ball === b0 && M.n === mtS.n && M.tap === (st.ph === 'off'), j = met ? Math.max(same ? M.j : 0, Math.min(mtS.n - 1, Math.floor(clampN(uS, 0, 1) * mtS.n))) : null;
-            const lv = met ? LEVELS[mtS.n][j] : null, c = V3add(S1.F.C0, [S1.F.v[0] * S1.t, S1.F.v[1] * S1.t, 0]), vHer = S1.F.v[0] / 25, vPod = Math.hypot(p1[2], p1[3]) / 25;
+            const met = mtS.k > 0 && mtS.ball === b0 && mtS.u != null, dis = TIM.discrete, uS = met ? mtS.u - (dis && TIM.mid ? 0.5 / mtS.n : 0) : null, M = M0;
+            const same = met && M && M.ball === b0 && M.n === mtS.n && M.tap === (st.ph === 'off'), j = met && dis ? Math.max(same ? M.j : 0, Math.min(mtS.n - 1, Math.floor(clampN(uS, 0, 1) * mtS.n))) : null;
+            const lv = met ? (dis ? LEVELS[mtS.n][j] : levelAt(mtS.u, mtS.n)) : null, c = V3add(S1.F.C0, [S1.F.v[0] * S1.t, S1.F.v[1] * S1.t, 0]), vHer = S1.F.v[0] / 25, vPod = Math.hypot(p1[2], p1[3]) / 25;
             const sh = shot(plan, fr, hit, c, vHer, vPod, lv), v = sh.v, d = sh.d, nb = Rock.ball.create(hit[0], hit[1], d[0] * v * 25, d[1] * v * 25);
-            PRED = { at: hit, t: S1.t, v, k: sh.k, u: met ? mtS.u : null, uS, dim: met && uS < 0 && !same, n: met ? mtS.n : null, ball: b0, f: faceOf(fr), cS: plan.cS, vHer, vPod, D: plan.D, tap: st.ph === 'off', lead: n0 * h,
-              path: Rock.ball.path(nb, 8, STEP, solidAt, P, 30) };
+            PRED = { at: hit, t: S1.t, v, d, k: sh.k, u: met ? mtS.u : null, uS, dim: dis && met && uS < 0 && !same, n: met ? mtS.n : null, ball: b0, f: faceOf(fr), cS: plan.cS, vHer, vPod, D: plan.D, tap: st.ph === 'off', lead: n0 * h,
+              path: dis ? Rock.ball.path(nb, 8, STEP, solidAt, P, 30) : null };
           }
           break;
         }
         e0 = e1; p0 = p1;
       }
     }
+    // (discrete aiming's: the way lit kept within a window, the other ways' sketches, the click)
+    if (!TIM.discrete) return;
     PMONO = PRED && PRED.n != null && !PRED.dim ? { ball: PRED.ball, n: PRED.n, tap: PRED.tap, j: LEVELS[PRED.n].indexOf(PRED.k) } : null;
     if (PRED && PRED.n > 1 && TIM.ghosts) PRED.ghosts = LEVELS[PRED.n].filter(k => PRED.dim || k !== PRED.k).map(k => { const d = shotDir(k, PRED.f), v = shotV(d, PRED.cS, PRED.vHer, PRED.vPod);
       return { k, path: Rock.ball.path(Rock.ball.create(PRED.at[0], PRED.at[1], d[0] * v * 25, d[1] * v * 25), 0.6, STEP, solidAt, P, 1) }; });
@@ -1012,6 +1040,7 @@
     const sumBrake = () => { const offs = [ACT.brake && ACT.brake.k, ACT.absorb && ACT.absorb.k].filter(Boolean);
       return offs.length ? offs.reduce((a, k) => ({ drop: a.drop + k.drop, back: a.back + k.back, lean: a.lean + k.lean }), { drop: 0, back: 0, lean: 0 }) : null; };
     let brake = sumBrake();
+    M.CROUCH.depth = crouchDepth(PL.crouchH);
     // crouching (M.CROUCH): k follows the physics' crouch through a critically damped spring (~0.3 s to settle), into
     // the idle and the gait (other generators leave it out; it eases back up with the box off the ground)
     { const r = Rock.actor.math.spring(ACT.crouchK || 0, ACT.crouchV || 0, p.crouch ? 1 : 0, 16, 1, dt); ACT.crouchK = Math.max(0, Math.min(1, r[0])); ACT.crouchV = r[1]; }
@@ -1545,7 +1574,7 @@
   let paused = false;
   $('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused ? 'Play' : 'Pause'; };
   // the movement parameters as sliders, in metres and seconds (1 u = 4 cm: 25 u per m); kept in this browser
-  const PHYS_STORE = 'playerAnim.physics.v4', PL0 = Object.assign({}, PL), M_ = 25;
+  const PHYS_STORE = 'playerAnim.physics.v5', PL0 = Object.assign({}, PL), M_ = 25;
   const PHYS = [
     ['run', 'Run speed', 1, 12, 0.1, M_, 'm/s'], ['walk', 'Walk (Shift)', 0.3, 3, 0.05, M_, 'm/s'],
     ['accG', 'Accel. slopes', 5, 150, 1, M_, 'm/s²'], ['accA', 'Accel. air', 5, 150, 1, M_, 'm/s²'],
@@ -1557,10 +1586,13 @@
     ['rollH', 'Roll from drop', 0.2, 2, 0.05, 1, 'm'], ['climb', 'Climb speed (avg)', 0.5, 9, 0.1, M_, 'm/s'],
     ['climbMin', 'Climb from', 20, 60, 1, 1, '°'], ['climbMax', 'Climb up to', 50, 85, 1, 1, '°'],
     ['slideMin', 'Slide from', 20, 70, 1, 1, '°'], ['slideMax', 'Slide speed', 1, 12, 0.1, M_, 'm/s'], ['slideRoll', 'Roll on down from', 1, 15, 0.1, M_, 'm/s'], ['leaveH', 'Leave slope from', 0, 40, 1, 0.25, 'cm'],
-    ['cartH', 'Aerial height', 0.5, 4, 0.05, M_, 'm'], ['cartV', 'Aerial speed (min)', 0, 9, 0.1, M_, 'm/s']];
+    ['cartH', 'Aerial height', 0.5, 4, 0.05, M_, 'm'], ['cartV', 'Aerial speed (min)', 0, 9, 0.1, M_, 'm/s'],
+    ['crouchDecel', 'Crouch slow-down', 2, 80, 0.5, M_, 'm/s²'], ['crouchH', 'Crouch height', 1.22, 1.65, 0.01, M_, 'm']];
   // (v2: the climbing speed changed meaning; v3: the relaxed climb; v4: 2 m/s by default - saved older values are kept
   // except the climb's)
   try { let sv = JSON.parse(localStorage.getItem(PHYS_STORE));
+    // (v5: the crouch's slow-down faster - a v4 save keeps all but it)
+    if (!sv) { sv = JSON.parse(localStorage.getItem('playerAnim.physics.v4')); if (sv) delete sv.crouchDecel; }
     if (!sv) { sv = JSON.parse(localStorage.getItem('playerAnim.physics.v3')) || JSON.parse(localStorage.getItem('playerAnim.physics.v2')) || JSON.parse(localStorage.getItem('playerAnim.physics.v1')); if (sv) delete sv.climb; }
     if (sv) for (const [k] of PHYS) if (typeof sv[k] === 'number') PL[k] = sv[k]; } catch (e) { /* none */ }
   const fmt = (v, st) => v.toFixed(st >= 1 ? 0 : st >= 0.1 ? 1 : 2);
@@ -1683,7 +1715,10 @@
   // (the card's text, with the settings' values as they are)
   function ballInfo() {
     $('#ballInfo').innerHTML = 'B: the Crawler throws a seed pod from where it is (Tab drives it) to ' + BLS.ahead + ' m ahead of her at ' + BLS.high + ' m, ' + BLS.T + ' s in the air - not from farther than ' + BLS.maxDist +
-      ' m. In reach the swing aims at it by itself (the arrows aim with none near) and waits for it at its load; it goes off one of up to four ways, ' + BLS.shotStep + '° apart - the ideal shot, one below, two above -, by when the release came: the releases that reach it split into as many parts, the earliest meets it first on its way past her and sends it highest, the latest lowest (how many and how long: Hit timing). The yellow path is where it goes if you release now (winding up, J / X) - or tap now, with the bat not wound up - reacting with the lead set there. Off the bat at (1 + q) x the charge\'s bat speed + q x the pod\'s.';
+      ' m. In reach the swing aims at it by itself (the arrows aim with none near) and waits for it at its load; it goes off by when the release came: the earliest release that reaches it meets it first on its way past her and sends it highest, the latest lowest' +
+      (TIM.discrete ? ' - discrete aiming: one of up to four ways, ' + BLS.shotStep + '° apart (the ideal shot, one below, two above), the releases split into as many parts (how many and how long: Hit timing). The yellow path is where it goes'
+        : ' - continuously, over up to ' + 3 * BLS.shotStep + '° (from two ' + BLS.shotStep + '° steps above the ideal shot to one below; the range: Hit timing). The yellow arrow is the way it goes') +
+      ' if you release now (winding up, J / X) - or tap now, with the bat not wound up - reacting with the lead set there. Off the bat at (1 + q) x the charge\'s bat speed + q x the pod\'s.';
   }
   if ($('#ball')) {
     $('#ballThrow').onclick = () => throwBall(); $('#ballClear').onclick = () => { BALLS.length = 0; PRED = null; };
@@ -1719,7 +1754,7 @@
     for (const [id, k] of TIM_CB) $('#' + id).checked = TIM[k];
     timInfo();
   }
-  const TIM_CB = [['tmMid', 'mid'], ['tmGhost', 'ghosts'], ['tmClick', 'click']];
+  const TIM_CB = [['tmDiscrete', 'discrete'], ['tmMid', 'mid'], ['tmGhost', 'ghosts'], ['tmClick', 'click']];
   // the error function (Abramowitz & Stegun 7.1.26: within 1.5e-7)
   const erf = x => { const a = Math.abs(x), t = 1 / (1 + 0.3275911 * a);
     return (x < 0 ? -1 : 1) * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a)); };
@@ -1730,6 +1765,9 @@
   // down, the player's time (SOURCES.md, "The hit's timing")
   function timInfo() {
     const el = $('#timeInfo'); if (!el) return;
+    // (discrete aiming's settings, off with continuous aiming)
+    for (const id of ['tmMid', 'tmGhost', 'tmClick']) { const cb = $('#' + id); if (cb) { cb.disabled = !TIM.discrete; cb.parentElement.style.opacity = TIM.discrete ? '' : '0.45'; } }
+    ballInfo();
     const pass = TSTAT ? TSTAT.pass : 0.15, bands = bandsFn(TSTAT && TSTAT.P, pass), Lv = planLevels(bands), n = Lv.n, Bs = bands(Lv.W, n).map(x => x * 1000), band = Math.min(...Bs), L = leadMs(), P = [];
     const pc = sd => Math.round(100 * erf(band / (2 * Math.SQRT2 * sd))) + ' %', win = Bs.reduce((a, c) => a + c, 0) / 1000, hi = Math.max(...Bs);
     P.push('<b>Window</b> ' + win.toFixed(2) + ' s (' + (TSTAT ? 'the last pod: ' + pass.toFixed(2) + ' s through her reach' : 'a usual pitch: ~0.15 s through her reach') + ' and the ' + Lv.W.toFixed(2) + ' s wait' + (Lv.W > TIM.wait + 1e-6 ? ', stretched from ' + TIM.wait.toFixed(2) + ' for three ways' : '') +
@@ -1737,12 +1775,15 @@
       (band < 110 ? 'Shorter than correcting a movement under way takes (~110-170 ms): a chosen way by a learned rhythm only, not by seeing it.'
         : band < 150 ? 'Tight, about the eye-to-hand correction time: timing it ahead works; reacting to it needs a steady reaction (the test shows yours).'
         : band < 200 ? 'Comfortable for timing ahead; reacting works with a lead the test measured.' : 'Long: easy to pick, by timing or by reacting.'));
-    P.push('<b>The way you want</b>, aimed at its middle: practised timing (±25 ms) ' + pc(25) + ', casual (±50 ms) ' + pc(50) + (RTT.sd ? ', reacting with your measured spread (±' + Math.round(RTT.sd) + ' ms) ' + pc(RTT.sd) : '') + '.');
+    if (TIM.discrete) P.push('<b>The way you want</b>, aimed at its middle: practised timing (±25 ms) ' + pc(25) + ', casual (±50 ms) ' + pc(50) + (RTT.sd ? ', reacting with your measured spread (±' + Math.round(RTT.sd) + ' ms) ' + pc(RTT.sd) : '') + '.');
+    else { const rg = (LEVELS[n][0] - LEVELS[n][n - 1]) * BLS.shotStep, dpm = rg / Math.max(1, win * 1000), e = sd => (dpm * sd).toFixed(0) + '°';
+      P.unshift('<b>Continuous aiming</b>: the way off the bat turns evenly over the window, ' + (rg > 0 ? 'from ' + (LEVELS[n][0] * BLS.shotStep) + '° to ' + (LEVELS[n][n - 1] * BLS.shotStep) + '° about the ideal shot (the levels below set the range and the wait)' : 'the ideal shot alone (one level)') + '; the arrow shows a release now\'s.');
+      if (rg > 0) P.push('<b>The way you want</b>: ' + (dpm * 10).toFixed(1) + '° per 10 ms of the release - practised timing (±25 ms) within ±' + e(25) + ', casual (±50 ms) ±' + e(50) + (RTT.sd ? ', reacting with your measured spread (±' + Math.round(RTT.sd) + ' ms) ±' + e(RTT.sd) : '') + '.'); }
     P.push('<b>Lead</b> ' + L + ' ms (' + TIM.react + ' reaction + ' + TIM.lag + ' system): ' + (L < 250 ? 'a simple reaction (213-231 ms) and little of the setup\'s delay - reacting to a way you see, most releases come late: time it ahead, or measure your reaction.'
       : L < 330 ? 'a simple reaction and a usual setup\'s delay; choosing whether a way is the one takes longer (~280-400 ms) and the delay adds to it - the test measures yours.'
-      : 'enough to see a way and choose it (~280-400 ms) with a usual setup\'s delay.') + (TIM.mid ? ' Reacting that long to a way\'s showing lands in the middle of its releases.' : ' A way shows exactly the lead before its first release: a reaction quicker than the lead - half of them - lands a way early.'));
+      : 'enough to see a way and choose it (~280-400 ms) with a usual setup\'s delay.') + (!TIM.discrete ? '' : TIM.mid ? ' Reacting that long to a way\'s showing lands in the middle of its releases.' : ' A way shows exactly the lead before its first release: a reaction quicker than the lead - half of them - lands a way early.'));
     P.push('<b>Wait</b>: after the release she may hold at the load up to ' + Lv.W.toFixed(2) + ' s before the strike' + (Lv.W > 0.35 ? ' - long: the strike can come well after the key.' : '.') +
-      (TIM.ghosts ? ' The other ways as short arrows and the window\'s bar: the order seen ahead, for timing.' : '') + (TIM.click ? ' A click as the way changes: timing to a sound is steadier than to a flash.' : ''));
+      (TIM.discrete && TIM.ghosts ? ' The other ways as short arrows and the window\'s bar: the order seen ahead, for timing.' : '') + (TIM.discrete && TIM.click ? ' A click as the way changes: timing to a sound is steadier than to a flash.' : ''));
     if (rate < 1) P.push('Slowed to ' + rate + '×: in your time each way shows ~' + Math.round(band / rate) + ' ms.');
     el.innerHTML = P.join('<br>');
     // (the preset the settings are, if any)
@@ -1897,8 +1938,22 @@
     ctx.fillStyle = 'rgba(255,240,180,' + (1 - k).toFixed(3) + ')'; ctx.font = (11 / s) + 'px system-ui';
     ctx.fillText(CONTACT.v.toFixed(1) + ' m/s · ' + Math.round(CONTACT.c * 100) + ' % · ' + (CONTACT.two ? 'two hands' : 'one hand'), c[0] + 3, c[1] - 4);
   }
-  // the pods; their paths ahead (a pitch's flight, a hit's way, dashed) and a release or a tap now's (bright, its bounces
-  // ringed, the bat's meeting point and the speed off it)
+  // CONTINUOUS AIMING's arrow (the user, 2026-12-18: no paths, a clear arrow the way the pod will go off the bat): from
+  // where the bat will meet it, ARROW px long on the screen at any zoom, yellow on a dark edge
+  const ARROW = { len: 72, w: 3, head: 15, headW: 8, edge: 3 };
+  function shotArrow(at, d, s) {
+    const px = dpr / s, A = ARROW, L = A.len * px, hl = A.head * px, hw = A.headW * px, x0 = at[0], y0 = at[1];
+    const ex = x0 + d[0] * L, ey = y0 + d[1] * L, bx = ex - d[0] * hl, by = ey - d[1] * hl, nx = -d[1], ny = d[0];
+    const head = () => { ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(bx + nx * hw, by + ny * hw); ctx.lineTo(bx - nx * hw, by - ny * hw); ctx.closePath(); };
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [col, w] of [['rgba(14,22,28,0.85)', A.w + 2 * A.edge], ['rgba(255,226,70,1)', A.w]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w * px; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(bx, by); ctx.stroke();
+      head(); ctx.fillStyle = col; ctx.fill(); if (w > A.w) ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // the pods; their paths ahead (a pitch's flight, a hit's way, dashed) - discrete aiming: and a release or a tap now's
+  // (bright, its bounces ringed, the bat's meeting point and the speed off it); continuous aiming: its arrow
   function drawBalls(s) {
     // the pod no smaller on screen than 3 px (a 12 cm pod is 1.5 px at the zoom out)
     // (a path drawn no longer than BLS.pathLen m from where the pod is - the user, 2026-12-16: about ten metres; line
@@ -1916,7 +1971,8 @@
       for (const b of BALLS) { if (!b.path || b.rest) continue; const i0 = Math.max(1, Math.round((b.t - (b.pathT0 || 0)) / STEP) + 1); if (i0 >= b.path.pts.length) continue;
         const col = b.kind === 'hit' ? 'rgba(255,200,120,0.6)' : 'rgba(170,220,255,0.6)'; ctx.strokeStyle = col; const i1 = line(b.path.pts, i0, [b.rx, b.ry]); ctx.setLineDash([]); rings(b.path.bounces, i0, i1, col); ctx.setLineDash([3 / s, 3 / s]); }
       ctx.setLineDash([]);
-      if (PRED) {
+      // (discrete aiming's: the way lit as a path, the others' sketches, the window's bar)
+      if (PRED && TIM.discrete) {
         // (the window's other ways, faint and finer - TIM.ghosts: their start only, GHOST.len m - on screen no shorter
         // than GHOST.px -, an arrowhead at its end)
         const px = dpr / s, tx = PRED.at[0] + 8 * px, ty = PRED.at[1] - 12 * px;
@@ -1943,6 +1999,8 @@
           ctx.fillStyle = '#ffffff'; ctx.fillRect(tx + Math.max(-0.1, PRED.uS) * bw - 0.75 * px, by - 2 * px, 1.5 * px, bh + 4 * px); }
       }
     }
+    // continuous aiming's: the arrow
+    if (PRED && !TIM.discrete && PRED.d) shotArrow(PRED.at, PRED.d, s);
     // a seed pod: a husk longer than wide (its length the physics' circle), lit from above, a seam along it and a stem
     // at one end - turned as it tumbles (rot, its last two steps' between) [D]
     for (const b of BALLS) {

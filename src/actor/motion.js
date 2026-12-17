@@ -108,7 +108,12 @@
   const CROUCH = {
     lean: 42, arm: 0.8, elbow: 20, width: 3.5, stride: 0.94,
     drop: 32, ahead: 17, dfMax: 10,              // cm, cm, deg (walking)
-    balance: 3, heel: { df: 26, soft: 6 } };     // (standing)
+    balance: 3, heel: { df: 26, soft: 6 },       // (standing)
+    depth: 1 };                                  // the shape's scale (the playground's crouch height sets it: crouchShape)
+  // the crouch's shape at CROUCH.depth: the lean (and the arms hanging from it), the drop, the foot ahead, the elbows and
+  // the ankle's dorsiflexion scaled together - shallower below 1, deeper above (the user, 2026-12-17: its height set)
+  const crouchShape = () => { const C = CROUCH, d = C.depth;
+    return Object.assign({}, C, { lean: C.lean * d, drop: C.drop * d, ahead: C.ahead * d, elbow: C.elbow * d, dfMax: C.dfMax * d }); };
 
   function idle(rig, t, opts) {
     opts = opts || {};
@@ -196,7 +201,7 @@
     // along the way she faces until her centre of mass is where it is upright this frame, over the same feet (the
     // difference is the crouch's alone - none as k goes to 0). The pelvis lowers by smooth(k): near straight a knee
     // bends as the root of the drop - lowered in step with k, it started bending at once, 4 cm a frame at the knee [D]
-    const C = CROUCH, up0 = legs({ j: Object.assign({}, j), q: {}, root: root.slice(), yaw, breath: b }), fwdC = V.dot(R.fk(rig, up0, fo).com, fwd);
+    const C = crouchShape(), up0 = legs({ j: Object.assign({}, j), q: {}, root: root.slice(), yaw, breath: b }), fwdC = V.dot(R.fk(rig, up0, fo).com, fwd);
     leanTrunk(add, C.lean * ck);
     for (const s of ['R', 'L']) { add('upperarm_' + s, 0, C.arm * C.lean * ck); add('forearm_' + s, 0, C.elbow * ck); }
     const rootC = [root[0], root[1] + C.drop * smooth(ck) * S, root[2]];
@@ -493,7 +498,7 @@
   // back at the next contact) [D])
   function modeSetup(rig, v, run, ck) {
     const G = GAIT, W = run ? G.run : G.walk, S = rig.S, d2r = Math.PI / 180;
-    const C = !run && ck > 0 ? CROUCH : null, gp0 = gaitParams(v, run), cs = C ? 1 + (C.stride - 1) * ck : 1;
+    const C = !run && ck > 0 ? crouchShape() : null, gp0 = gaitParams(v, run), cs = C ? 1 + (C.stride - 1) * ck : 1;
     const gp = C ? Object.assign({}, gp0, { fs: gp0.fs / cs, L: gp0.L * cs, sf: gp0.sf / cs }) : gp0;
     const val = x => typeof x === 'number' ? x : lerpTab(x, v);
     const T = V.len(rig.by.shank_R.at), Lsh = V.len(rig.by.shank_R.to), Lu = gp.L * 100 * S;
@@ -538,7 +543,7 @@
     const keys = (WA ? [WA.late] : lerpKeys(W.swingKeys, v)).filter(k => k[0] > sp[2] + 0.02 && k[0] < 0.99)
       .map(([u, a, b], i) => { const w = Math.pow((u - sp[2]) / (1 - sp[2]), 2), kn = D.knee * dk * (i === 0 ? 1 : i === 1 ? 0.5 : 0);
         return [u].concat(low([a + dI[0] * w + kn, b + dI[1] * w])); });
-    const cc = C ? ck : 0, Cc = CROUCH;
+    const cc = C ? ck : 0, Cc = C || CROUCH;
     return { run, fs: gp.fs, L: gp.L, Lu, duty, dutyMeas: gp.duty, sf: gp.sf, kAng, ic, toA, msA, sp: spC, keys, alpha, toeOff, toeMax,
       strikeRel, ahead, heelRocker: W.heelRocker, heelOff: W.heelOff, swingPlantar: W.swingPlantar, dfMax: W.dfMax + (C ? Cc.dfMax * ck : 0),
       stepWidth: W.stepWidth + Cc.width * cc, toeOut: W.toeOut, yawA: val(W.pelvisYaw) + D.pelvis * dk, obl: val(W.obliquity), tilt: val(W.tilt),

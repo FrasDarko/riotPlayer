@@ -948,3 +948,36 @@ and the hand-overs in `src/playground.js`; sources: SOURCES.md, "Crouching"):
   toe-off (the knee ~5 cm sideways, 7.9 cm/frame^2 at 1/4x, upright too); the upright walk's start from standing jolts
   the head and hands (8.9 at 1/4x); the idle's feet point with the body's turn to the viewer (10 deg), the walk's not,
   so a planted foot turns 4 deg in a frame at every stop.
+
+**2026-12-17: into the crouch from a run.** The user: from a run the crouch must not come at once; slowing down so she
+goes into the walk and then the crouch may be enough. Before: down held, the speed went from the run's 9.6 to the
+crouch's 1.1 m/s in 0.1 s (the run's stop curve) and the box was down at once.
+- Now (`src/playground.js`: `p.duck`, `PL.crouchDecel`, the "Crouch slow-down" slider): down held, she slows at 24
+  m/s^2 (the user: much faster than the first 8) and stays standing, her box too, until she is down to the walk
+  (`GAIT.switchDown`, 1.9 m/s); then the crouch, its box, and the gait's switch to the walk bending into it. Let go on
+  the way, she runs on. From a stand or a walk the crouch comes at once, as before. From 9.6 m/s: the crouch from 0.32
+  s, the crouched walk at 1.1 m/s by ~0.9 s.
+- The crouch's height (the "Crouch height" slider, `PL.crouchH`, 1.22-1.65 m): the box, and the pose's depth with it -
+  `CROUCH.depth` scales the lean, the drop, the foot ahead, the elbows and the ankle (`crouchShape`), set from the box
+  by a measured table (`crouchDepth`: her head's top 1 cm under the box's, as upright and in the default). Measured,
+  box -> head top standing / walking: 122 -> 120.3 / 120.9 cm, 132 -> 130.9 / 131.0, 145 -> 144.3 / 144.1, 155 ->
+  154.4 / 154.1, 165 -> 164.8 / 164.2; the soles at most 0.8 cm in. Deeper than 1.22 m is not offered: at depth 1.4
+  the swing's knee went past its limit and the soles 12 cm into the ground.
+- A run into a low gap: she meets it standing until she has slowed (as a wall) - press down ~2 m before it at full
+  speed.
+
+**2026-12-18: continuous aiming.** The user: show no possible paths of the pod, only a clear arrow the way it will go
+off the bat; make it continuous; call the way so far discrete aiming in the comments.
+- Continuous aiming (the default; `src/playground.js`: `levelAt`, `shot`, `ballsPredict`, `shotArrow`): the shot's
+  level goes evenly from the window's highest at its earliest release to its lowest at the latest (LEVELS[n]: ±30 deg
+  about the ideal shot with three, +60 / -30 with four), a pod the meet did not aim at its own way unrounded. A release
+  now's way - the lead ahead, as before - is drawn as one yellow arrow on a dark edge from where the bat will meet
+  the pod, 72 px at any zoom; no path (its 8 s path is no longer stepped every frame), no sketches of the other ways,
+  no bar, no click.
+- Discrete aiming (the way before, kept: the Hit timing card's "discrete aiming" box, `TIM.discrete`; its mid, ghosts
+  and click greyed out without it): one of up to four ways, the path drawn with its bounces, the others' sketches and
+  the window's bar. The comments name both.
+- Measured (a pitch to her, 12 m, wound up, released every 3 frames across the window): continuous 34.3, 25.2, 16.9,
+  8.9, 0.8, -7.3, -15.5, -23.7 deg (2.7 deg a frame at 60 Hz); discrete 34.3 / 4.3 / -25.7. The arrow drawn 15 frames
+  (the 250 ms lead) before a release within 0.3 deg of the hit it gave. Self test 65/66 (the old gait sole at 3.5 m/s).
+
