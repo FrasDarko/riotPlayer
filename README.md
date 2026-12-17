@@ -117,7 +117,8 @@ No build step: open the pages in a browser (Chrome / Edge, also from `file://`).
   off the bat (pure, no DOM).
 - `src/crawler/crawler.js` - the second player, the Crawler: a quadruped robot carried by its legs on floors, slopes,
   walls and ceilings (pure, no DOM).
-- `src/render/actor.js` - Canvas2D drawing of the projected parts.
+- `src/render/actor.js` - Canvas2D drawing of the projected parts (both characters; the Crawler's glowing core and its
+  gears are its `orb` and `shape` parts).
 - `src/playground.js` - the test course: platformer physics, obstacles, mouse editing, the animated player.
 - `docs/animation/` - plan and hand-over (`PLAN.md`), sources (`SOURCES.md`), research report and notes.
 - `ARCHITECTURE.md` - how the skeleton and its motion work.

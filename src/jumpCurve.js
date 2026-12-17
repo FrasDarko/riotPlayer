@@ -18,7 +18,9 @@
  */
 (function jumpCurve() {
   'use strict';
-  const C = window.Curve, STORE = 'playerAnim.jumpCurve.v1', M = 25;
+  const C = window.Curve, STORE = 'playerAnim.jumpCurve.v2', STORE1 = 'playerAnim.jumpCurve.v1', M = 25;
+  // her height (m), the rig's stature: the jumps' heights are factors of it, H = k x her height
+  const STATURE = ((window.Rock && Rock.actor && Rock.actor.rig) ? Rock.actor.rig.DEFAULT.stature : 175) / 100;
   const PARA = f => (f ? [1 / 3, 1, 2 / 3, 2 / 3] : [1 / 3, 2 / 3, 2 / 3, 1]);
   const PRESETS = {
     para: { label: 'Parabola', title: 'constant gravity: the physical jump', fn: PARA },
@@ -27,12 +29,19 @@
     linear: { label: 'Linear', title: 'constant speed up and down', fn: f => (f ? [1 / 3, 2 / 3, 2 / 3, 1 / 3] : [1 / 3, 1 / 3, 2 / 3, 2 / 3]) } };
   // (the old physics: take-off 720 / 640 u/s under 2200 u/s^2 - 4.71 m in 0.33 s, the double jump 3.72 m in 0.29 s)
   // (the shapes: the user's, 2026-12-15 - the Snappy rise and the Hang fall)
-  const DEFAULTS = () => ({
-    jump: { h: 4.71, tu: 0.33, tf: 0.33, a: PRESETS.snap.fn(false), d: PRESETS.hang.fn(true) },
-    double: { h: 3.72, tu: 0.29, tf: 0.29, a: PRESETS.snap.fn(false), d: PRESETS.hang.fn(true) } });
+  // (the heights - the user, 2026-12-17: the jump 3.5 m, the double jump 1.7 m, as factors of her height: 2 and 0.97 of
+  // 1.75 m (1.70 m). Their times kept: timed as a real jump - the landings and the double jump's salto are by them)
+  const withH = P => { for (const k of ['jump', 'double']) P[k].h = P[k].k * STATURE; return P; };
+  const DEFAULTS = () => withH({
+    jump: { k: 2, tu: 0.33, tf: 0.33, a: PRESETS.snap.fn(false), d: PRESETS.hang.fn(true) },
+    double: { k: 0.97, tu: 0.29, tf: 0.29, a: PRESETS.snap.fn(false), d: PRESETS.hang.fn(true) } });
 
   let prof = DEFAULTS();
-  try { const sv = JSON.parse(localStorage.getItem(STORE)); if (sv) for (const k of ['jump', 'double']) Object.assign(prof[k], sv[k] || {}); } catch (e) { /* none */ }
+  // (saved: as it was left; saved before the heights were factors (v1) - its shapes only, the heights and times anew)
+  try { const sv = JSON.parse(localStorage.getItem(STORE));
+    if (sv) for (const k of ['jump', 'double']) { const o = sv[k] || {}; for (const f of ['k', 'tu', 'tf', 'a', 'd']) if (o[f] != null) prof[k][f] = o[f]; }
+    else { const s1 = JSON.parse(localStorage.getItem(STORE1)); if (s1) for (const k of ['jump', 'double']) { const o = s1[k] || {}; for (const f of ['a', 'd']) if (o[f]) prof[k][f] = o[f]; } }
+    withH(prof); } catch (e) { /* none */ }
   const tabs = {};
   function rebuild() { for (const k of ['jump', 'double']) tabs[k] = { a: C.table(prof[k].a, false), d: C.table(prof[k].d, true) }; }
   rebuild();
@@ -102,7 +111,7 @@
     return C.editor(host, {
       tabs: [{ key: 'jump', label: 'Jump', color: '#9ad46a' }, { key: 'double', label: 'Double', color: '#c78ae0' }],
       prof: () => prof, k1: 'tu', k2: 'tf', gap: 0, tables: k => tabs[k],
-      getY: k => prof[k].h, setY: (k, v) => { prof[k].h = v; }, yUnit: 'm', yMin: 0.1, yRound: 0.05,
+      getY: k => prof[k].h, setY: (k, v) => { prof[k].k = v / STATURE; prof[k].h = v; }, yUnit: 'm', yMin: 0.1, yRound: 0.05,
       yMax: () => Math.max(2, Math.ceil(Math.max(prof.jump.h, prof.double.h) * 1.25)),
       names: { t1: 'Tu', t2: 'Tf', y: 'H', a: 'rise', d: 'fall' }, presets: PRESETS,
       onChange: () => { rebuild(); save(); }, onDefaults: () => { prof = DEFAULTS(); }, after,
@@ -119,5 +128,5 @@
       } });
   }
 
-  window.JumpCurve = { start, vy, release, bump, predictor, simulate, editor, get profiles() { return prof; } };
+  window.JumpCurve = { start, vy, release, bump, predictor, simulate, editor, STATURE, get profiles() { return prof; } };
 })();

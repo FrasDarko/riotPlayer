@@ -248,7 +248,13 @@
     // THE FRONT AERIAL (key C for testing - the wall jump will use it; the user 2026-12-15): from the ground a ballistic
     // hop of cartH, at cartV along at least - no control in the air (the turn is planned on its landing); the animation:
     // M.cartwheel (the name of the first try)
-    cartH: 45, cartV: 75 };
+    cartH: 45, cartV: 75,
+    // CROUCHING (the user, 2026-12-17): down (S, arrow down) held on the ground - not while the bat's key is held, it aims
+    // with it - crouches: the box crouchH high (the crouched pose's top, 134-136 cm drawn, over it as the standing top is
+    // over PL.h: Rock.actor.motion CROUCH), along at crouchV at
+    // most (1.1 m/s: walking with bent hips and knees, Johnson et al. 2021 [M]); let go, she stands up where the
+    // standing box has room - under a low ceiling she stays down; a jump from it only where she can stand
+    crouchH: 33, crouchV: 28 };
   const STEP = 1 / 120;
   const keys = { left: false, right: false, jump: false, walk: false, cart: false, up: false, down: false, drop: false, swing: false };
   // (the keys she obeys: all of them while she is the one driven, none while the Crawler is - Tab, below)
@@ -263,13 +269,14 @@
     for (let xx = x0; xx < x1; xx += 0.9) if (solidAt(xx, y0) || solidAt(xx, y1)) return true;
     return solidAt(x1, y1) || solidAt(x0, y1);
   }
-  const hit = (x, y) => boxHit(x, y, PL.w, PL.h);
+  const hit = (x, y, h) => boxHit(x, y, PL.w, h || PL.h);
+  const boxH = p => p && p.crouch ? PL.crouchH : PL.h;
   function place(x, y) {
     x = clamp(x, PL.w / 2, W - PL.w / 2);
     let yy = clamp(y, PL.h + 1, H - 1);
     while (yy > PL.h + 1 && hit(x, yy)) yy--;
     player = Object.assign(player || {}, { x, y: yy, vx: 0, vy: 0, jc: null, cbase: null, cphi: 0, pcphi: 0, onGround: false, jumps: 1, coyote: 0, buf: 0, face: player ? player.face : 1,
-      wall: 0, wallSide: 0, wallCoy: 0, sliding: false, lock: 0, wallJumps: player ? player.wallJumps || 0 : 0, climb: null, steepWall: false, slide: null });
+      wall: 0, wallSide: 0, wallCoy: 0, sliding: false, lock: 0, wallJumps: player ? player.wallJumps || 0 : 0, climb: null, steepWall: false, slide: null, crouch: false });
     settleP(player);
   }
   function spawn() { place(60, FLOOR - 1); }
@@ -352,6 +359,10 @@
     p.climb = climbOf(p, inp);
     p.slide = p.climb ? null : slideOf(p, inp);
     if (!p.climb) { p.cbase = null; p.croom = p.croomT = null; }
+    // crouching: down held on the ground (the bat's key takes it to aim); up again where the standing box has room
+    if (HK.down && !HK.swing && p.onGround && !p.climb && !p.slide && !p.cart) p.crouch = true;
+    else if (p.crouch && !boxHit(p.x, p.y, PL.w, PL.h)) p.crouch = false;
+    const ph = boxH(p), low = p.crouch && p.onGround;
     if (p.slide && p.lock <= 0) {
       // (along the slope: the speed it came with - on the flat, all of it along)
       const a = p.slide.ang * Math.PI / 180, cs = Math.cos(a), sd = p.slide.side;
@@ -388,11 +399,11 @@
       p.cphi += climbRate(p).f * dt;
       p.vx = sd * base * (1 + (ClimbRhythm.r(p.cphi) - 1) * kA) * cs;
     } else {
-      const target = inp * (HK.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
+      const target = inp * (low ? PL.crouchV : HK.walk ? PL.walk : PL.run), a = (p.onGround ? PL.accG : PL.accA) * dt;
       // (flying off a slope: nothing pressed or pressing on, the speed it had is kept - the inertia)
       const keep = (p.cart && !p.onGround) || (p.slopeAir && !p.onGround && inp * p.vx >= 0 && Math.abs(p.vx) >= Math.abs(target));
       // (on the ground: the speed curves - SpeedCurve, edited in the "Speed curve" card; in the air: constant accA)
-      if (p.lock <= 0 && !keep) p.vx = p.onGround ? SpeedCurve.step(p.vx, target, dt, { run: PL.run, walk: PL.walk }, HK.walk)
+      if (p.lock <= 0 && !keep) p.vx = p.onGround ? SpeedCurve.step(p.vx, target, dt, { run: PL.run, walk: PL.walk }, HK.walk || low)
         : p.vx < target ? Math.min(target, p.vx + a) : Math.max(target, p.vx - a);
     }
     p.coyote = p.onGround ? PL.coyote : Math.max(0, p.coyote - dt);
@@ -408,7 +419,8 @@
     // the wall (the side pressed first)
     p.wall = p.onGround ? 0 : wallAt(p, dir || p.face) ? (dir || p.face) : wallAt(p, -(dir || p.face)) ? -(dir || p.face) : 0;
     if (p.wall) { p.wallSide = p.wall; p.wallCoy = PL.wallCoyote; } else p.wallCoy = Math.max(0, p.wallCoy - dt);
-    if (p.buf > 0) {
+    if (p.buf > 0 && p.crouch && (p.onGround || p.coyote > 0) && !boxHit(p.x, p.y, PL.w, PL.h)) p.crouch = false;
+    if (p.buf > 0 && !(p.crouch && (p.onGround || p.coyote > 0))) {
       if (p.onGround || p.coyote > 0) { p.jc = JumpCurve.start('jump'); p.vy = 0; p.jumps = 1; p.buf = 0; p.coyote = 0; p.onGround = false; }
       else if (p.wallCoy > 0) {
         p.vx = -p.wallSide * PL.wallJumpX; p.vy = -PL.wallJumpY; p.face = -p.wallSide; p.lock = PL.wallLock; p.jc = null;
@@ -432,10 +444,10 @@
     let dx = p.vx * dt;
     while (Math.abs(dx) > 1e-6) {
       const s = Math.sign(dx) * Math.min(1, Math.abs(dx));
-      if (!hit(p.x + s, p.y)) p.x += s;
+      if (!hit(p.x + s, p.y, ph)) p.x += s;
       else {
         let up = 0;
-        if (p.onGround && !p.steepWall) for (let k = 1; k <= PL.step; k++) if (!hit(p.x + s, p.y - k)) { up = k; break; }
+        if (p.onGround && !p.steepWall) for (let k = 1; k <= PL.step; k++) if (!hit(p.x + s, p.y - k, ph)) { up = k; break; }
         if (up) { p.x += s; p.y -= up; } else { p.vx = 0; break; }
       }
       dx -= s;
@@ -445,7 +457,7 @@
     let dy = p.vy * dt;
     while (Math.abs(dy) > 1e-6) {
       const s = Math.sign(dy) * Math.min(1, Math.abs(dy));
-      if (!hit(p.x, p.y + s)) p.y += s;
+      if (!hit(p.x, p.y + s, ph)) p.y += s;
       else { if (s > 0) { p.onGround = true; p.jumps = 0; p.cart = null; } else if (p.jc) JumpCurve.bump(p.jc); p.vy = 0; break; }
       dy -= s;
     }
@@ -457,7 +469,7 @@
       const sx = Math.sign(p.vx), fa = sx && Math.abs(p.vx) > 1 ? fallRun(p.x + 2 * sx, sx, 10, p.y) : null;
       const dv = fa != null && fa >= PL.slideMin ? Math.abs(p.vx) * Math.tan(fa * Math.PI / 180) - (p.vyG || 0) : 0;
       if (dv > 0 && dv * dv / (2 * PL.grav) >= PL.leaveH) { p.vy = p.vyG || 0; p.slopeAir = true; p.slopeOff = true; }
-      else for (let k = 1; k <= PL.step; k++) if (hit(p.x, p.y + k)) { p.y += k - 1; p.onGround = true; p.vy = 0; p.jumps = 0; break; }
+      else for (let k = 1; k <= PL.step; k++) if (hit(p.x, p.y + k, ph)) { p.y += k - 1; p.onGround = true; p.vy = 0; p.jumps = 0; break; }
     }
     if (p.onGround) { p.slopeAir = false; p.jc = null; }
     // (the speed she goes down with on the ground, smoothed over ~0.03 s - the steps come in whole units)
@@ -1000,7 +1012,10 @@
     const sumBrake = () => { const offs = [ACT.brake && ACT.brake.k, ACT.absorb && ACT.absorb.k].filter(Boolean);
       return offs.length ? offs.reduce((a, k) => ({ drop: a.drop + k.drop, back: a.back + k.back, lean: a.lean + k.lean }), { drop: 0, back: 0, lean: 0 }) : null; };
     let brake = sumBrake();
-    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: vxA, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake, stepDown: PL.step + 1, gripK: ACT.gripK || 0 };
+    // crouching (M.CROUCH): k follows the physics' crouch through a critically damped spring (~0.3 s to settle), into
+    // the idle and the gait (other generators leave it out; it eases back up with the box off the ground)
+    { const r = Rock.actor.math.spring(ACT.crouchK || 0, ACT.crouchV || 0, p.crouch ? 1 : 0, 16, 1, dt); ACT.crouchK = Math.max(0, Math.min(1, r[0])); ACT.crouchV = r[1]; }
+    const opts = { cheat: ACT.cheat }, stand = R.POSES.stand, gin = { x, y, vx: vxA, dt, yaw: ACT.yaw, cheat: ACT.cheat, base: stand, ground: groundAt, brake, stepDown: PL.step + 1, gripK: ACT.gripK || 0, crouch: ACT.crouchK };
     const tplFeet = () => { const rt = R.fk(rig, R.ground(rig, { j: stand, yaw: ACT.yaw }, x, y, opts), opts), out = {};
       for (const s of ['R', 'L']) { const a = rt.by['shank_' + s].e, gs = [rt.points['heel_' + s][0], rt.points['ball_' + s][0]].map(px => groundAt(px, y)).filter(g => g != null);
         out[s] = gs.length ? [a[0], a[1] + Math.min(...gs) - y, a[2]] : a; }
@@ -1020,7 +1035,8 @@
     const carryOf = (p0, up) => { if (!ACT.lastPose || ACT.lastX == null) return null;
       const dx = (ACT.lastPose.root[0] - ACT.lastX) - (p0.root[0] - x), dy = (ACT.lastPose.root[1] - ACT.lastY) - (p0.root[1] - y);
       const c = { dy: up ? dy / rig.S : Math.max(0, dy / rig.S), back: -dx * dirF / rig.S, t: 0 }; return Math.abs(c.dy) + Math.abs(c.back) > 0.5 ? c : null; };
-    const withCarry = b => { const c = ACT.carry, k = c ? Math.exp(-c.t / 0.12) : 0;
+    // (c.T: over T s on the hand-over blend's curve instead - ACT.ubBlend's legs with it)
+    const withCarry = b => { const c = ACT.carry, k = c ? (c.T ? 1 - smoothK(c.t / c.T) : Math.exp(-c.t / 0.12)) : 0;
       return c && k > 1e-3 ? { drop: (b ? b.drop : 0) + c.dy * k, back: (b ? b.back : 0) + c.back * k, lean: b ? b.lean : 0 } : b; };
     // ground <-> air: a jump at once, a fall off a ledge after 0.06 s (not every bump in the floor)
     ACT.offT = p.onGround ? 0 : (ACT.offT || 0) + dt;
@@ -1204,10 +1220,17 @@
     }
     // idle <-> gait (0.6 m/s to start, below 0.3 m/s on the ground to stop); stopping: settling steps
     if (ACT.mode === 'idle' && p.onGround && sp > 15) {
-      M.gaitStart(rig, ACT.gait, gin, ACT.lastFeet || tplFeet(), ACT.lastPose ? { pose: ACT.lastPose, stand: true } : null); ACT.mode = 'gait'; ACT.anchors = null; ACT.settle = null;
+      const feet0 = ACT.lastFeet || tplFeet();
+      M.gaitStart(rig, ACT.gait, gin, feet0, ACT.lastPose ? { pose: ACT.lastPose, stand: true } : null); ACT.mode = 'gait'; ACT.anchors = null; ACT.settle = null;
       // (a hand-over blend into the idle still going - a landing, off it at once: it goes on into the gait; dropped, the
       // arms were the landing's again, 34 k m/s^2 at 1/4)
       if (ACT.ubBlend && ACT.ubBlend.mode === 'idle') ACT.ubBlend.mode = 'gait';
+      // (crouched: the idle goes on beside the walk for B.T s, on its feet, as deep as the crouch is now, and the pose -
+      // the pelvis too - fades from its into the walk's: the idle's pelvis is 17 cm back over the heels, its knees over
+      // the toes and its heels up, the walk's its own way; the pelvis jumped 18 cm in a frame, the legs blended from the
+      // last frame's - straight ones as she crouched while starting - pressed the feet 17 cm into the ground)
+      else if (ACT.crouchK > 0.01 && ACT.lastPose) ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: ['pelvis'].concat(UPPER, LEGS), mode: 'gait', T: 0.25, feet: true,
+        live: { st: JSON.parse(JSON.stringify(ACT.idle || {})), anchors: { R: feet0.R.slice(), L: feet0.L.slice() } } };
     } else if (ACT.mode === 'gait' && p.onGround && sp < 7.5 && !fromClimb) {
       // (the feet from where they are drawn - the gait's legs may still be blending from the last generator's: off a
       // climb, the planned ankle was 26 cm from the drawn one, and the idle took it in one frame)
@@ -1220,6 +1243,10 @@
       ACT.mode = 'idle'; ACT.anchors = an; ACT.settle = se; ACT.handover = true;
       // (the arm swing into the idle's hang)
       ACT.ubBlend = { from: ACT.lastPose, t: 0, ids: UPPER.slice(), mode: 'idle', T: 0.15 };
+      // (crouched: the legs too, and the hand-over's pelvis on the same curve - the idle bends the knees over the toes and
+      // lifts the heels, the walk its own way: a knee 17 cm in a frame; the pelvis's turn under the leaning trunk, the head
+      // 5 cm in a frame)
+      if (ACT.crouchK > 0.01) { ACT.ubBlend.ids = ['pelvis'].concat(ACT.ubBlend.ids, LEGS); ACT.ubBlend.T = 0.2; ACT.ubBlend.feet = true; ACT.handoverT = 0.2; }
     }
     let pose;
     if (ACT.mode === 'wall') {
@@ -1266,8 +1293,8 @@
       if (ACT.settle) for (const s in ACT.settle) ACT.settle[s].t += dt;
       if (ACT.anchors && Math.abs((ACT.anchors.R[0] + ACT.anchors.L[0]) / 2 - x) > 12) { ACT.anchors = null; ACT.settle = null; }
       if (!ACT.anchors && p.onGround) ACT.anchors = tplFeet();
-      const idleAt = b => M.idle(rig, ACT.simT, { yaw: ACT.yaw, x, y, exertion: ACT.exertion, state: ACT.idle, cheat: ACT.cheat, anchors: ACT.anchors, settle: ACT.settle, brake: b });
-      if (ACT.handover) { ACT.carry = carryOf(idleAt(brake), ACT.handover === 'up'); ACT.handover = false; }
+      const idleAt = b => M.idle(rig, ACT.simT, { yaw: ACT.yaw, x, y, exertion: ACT.exertion, state: ACT.idle, cheat: ACT.cheat, anchors: ACT.anchors, settle: ACT.settle, brake: b, crouch: ACT.crouchK });
+      if (ACT.handover) { ACT.carry = carryOf(idleAt(brake), ACT.handover === 'up'); ACT.handover = false; if (ACT.carry && ACT.handoverT) ACT.carry.T = ACT.handoverT; ACT.handoverT = null; }
       else if (ACT.carry) { ACT.carry.t += dt; if (ACT.carry.t > 0.8) ACT.carry = null; }
       pose = idleAt(withCarry(brake));
       // (a foot still stepping to its anchor (ACT.settle): where it is drawn - the gait from it took the anchor, the
@@ -1316,10 +1343,26 @@
         // (the last pose has the turn's lead in it - added below, after this blend: added again on top, it doubled in the
         // blend's first frame - a wall caught mid-turn, the chest 8.5 deg in a frame)
         if (!B.lead) B.lead = Object.assign({}, ACT.leadAdd || {});
+        if (B.live) { B.from = M.idle(rig, ACT.simT, { yaw: ACT.yaw, x, y, exertion: ACT.exertion, state: B.live.st, cheat: ACT.cheat, anchors: B.live.anchors, crouch: ACT.crouchK }); B.lead = {}; }
         for (const id of B.ids) { const a = par(B.from, id).slice(), b = par(pose, id);
           if (B.lead[id] && !(B.from.q && B.from.q[id])) a[2] -= B.lead[id];
           j[id] = a.map((v, i) => v + (b[i] - v) * k); delete q[id]; }
-        pose = Object.assign({}, pose, { j, q });
+        const pN = pose;
+        pose = Object.assign({}, pose, { j, q }, B.live ? { root: Rock.actor.math.V.lerp(B.from.root, pose.root, k) } : {});
+        // (B.feet - the crouch's hand-overs: the blended legs reach again for the ankles blended in space - the two
+        // generators' legs bend unlike each other, and their angles blended put a planted foot 4 cm into the ground and
+        // lifted both 12 cm; the knee's side kept from the blend, the foot turned in space from the one's to the other's)
+        if (B.feet) {
+          const V = Rock.actor.math.V, Q = Rock.actor.math.Q, rB = R.fk(rig, pose, opts), rN = R.fk(rig, pN, opts);
+          const rF = B.live || !B.fromR ? (B.fromR = R.fk(rig, B.from, opts)) : B.fromR, q2 = Object.assign({}, pose.q), j2 = Object.assign({}, pose.j);
+          for (const s of ['R', 'L']) {
+            const tg = V.lerp(rF.by['shank_' + s].e, rN.by['shank_' + s].e, k), H = rB.by['thigh_' + s].p;
+            const ik = Rock.actor.ik.twoBone(rig, rB, 'thigh_' + s, 'shank_' + s, tg, V.sub(rB.by['shank_' + s].p, H), 1);
+            q2['thigh_' + s] = ik.qUpper; q2['shank_' + s] = ik.qLower; delete j2['thigh_' + s]; delete j2['shank_' + s]; delete j2['foot_' + s];
+            q2['foot_' + s] = Q.mul(Q.conj(Q.mul(Q.mul(rB.by.pelvis.R, ik.qUpper), ik.qLower)), Q.slerp(rF.by['foot_' + s].R, rN.by['foot_' + s].R, k));
+          }
+          pose = Object.assign({}, pose, { j: j2, q: q2 });
+        }
       }
     }
     // the turn: head, neck and chest lead (Khobkhun 2023)
@@ -1392,11 +1435,13 @@
   // a chimney's two walls - and its body goes where its feet hold it. Space lets go of a wall or a ceiling; with too
   // little footing it falls under the game's gravity and holds on where its feet meet the level. It does not jump. Its
   // box (the robot's height and width, Rock.crawler.build) is drawn turned with it. The two do not collide.
-  const CRAWL_STORE = 'playerAnim.crawler.v2';
-  const CRP = { speed: 1.0 * 25, slow: 0.4 * 25, acc: 3 * 25, cling: 180, swing: 0.15, step: 0.6 }, CRP0 = Object.assign({}, CRP);   // u/s, u/s, u/s^2, deg, s, of the reach
+  const CRAWL_STORE = 'playerAnim.crawler.v3', CRAWL_STORE2 = 'playerAnim.crawler.v2';
+  // (its speed 3 m/s - the user, 2026-12-17; was 1)
+  const CRP = { speed: 3.0 * 25, slow: 0.4 * 25, acc: 3 * 25, cling: 180, swing: 0.15, step: 0.6 }, CRP0 = Object.assign({}, CRP);   // u/s, u/s, u/s^2, deg, s, of the reach
   const CRD = Object.assign({}, Rock.crawler.DEFAULT);
-  try { const sv = JSON.parse(localStorage.getItem(CRAWL_STORE));
-    if (sv) { for (const k in CRD) if (typeof (sv.d || {})[k] === 'number') CRD[k] = sv.d[k]; for (const k in CRP) if (typeof (sv.p || {})[k] === 'number') CRP[k] = sv.p[k]; } } catch (e) { /* none */ }
+  // (saved before the speed's default was 3 m/s (v2): all but its speed)
+  try { const v3 = JSON.parse(localStorage.getItem(CRAWL_STORE)), sv = v3 || JSON.parse(localStorage.getItem(CRAWL_STORE2));
+    if (sv) { for (const k in CRD) if (typeof (sv.d || {})[k] === 'number') CRD[k] = sv.d[k]; for (const k in CRP) if (typeof (sv.p || {})[k] === 'number' && (v3 || k !== 'speed')) CRP[k] = sv.p[k]; } } catch (e) { /* none */ }
   let crRig = Rock.crawler.build(CRD), ctl = 'player';
   const CRA = { state: Rock.crawler.create(), proj: {} };
   const crW = () => crRig.width * 0.25, crH = () => crRig.height * 0.25, crRide = () => crRig.rideH * 0.25;
@@ -1822,7 +1867,7 @@
     // (the camera follows the one the keys drive)
     const proj = animate(dt), cproj = crAnimate(dt), cp = CRA.state.pose.pos;
     ballsHit(); ballsPredict();
-    const fx = ctl === 'crawler' ? cp[0] : player.rx, fy = ctl === 'crawler' ? cp[1] : player.ry - PL.h / 2;
+    const fx = ctl === 'crawler' ? cp[0] : player.rx, fy = ctl === 'crawler' ? cp[1] : player.ry - boxH(player) / 2;
     if (cam.follow) { const k = 1 - Math.exp(-7.7 * real); cam.x += (fx - vw / 2 - cam.x) * k; cam.y += (fy - vh * 0.6 - cam.y) * k; }
     draw(proj, cproj);
     if ($('#speedCard').open) speedEd.draw();
@@ -1935,7 +1980,7 @@
     }
     // the players: the one the keys drive on top
     const boxes = $('#box').checked, ol = Math.max(0.12, 0.9 / s);
-    const drawHer = () => { if (boxes) { ctx.lineWidth = 1 / s; ctx.strokeStyle = '#e8523f'; ctx.strokeRect(player.rx - PL.w / 2, player.ry - PL.h, PL.w, PL.h); }
+    const drawHer = () => { if (boxes) { ctx.lineWidth = 1 / s; ctx.strokeStyle = '#e8523f'; ctx.strokeRect(player.rx - PL.w / 2, player.ry - boxH(player), PL.w, boxH(player)); }
       Rock.render.actor.draw(ctx, proj, { light: null, outline: ol }); };
     // (its box turned with it: the surface below it at its ride height)
     const drawCrawler = () => { if (boxes) { const cp = CRA.state.pose; ctx.save(); ctx.translate(cp.pos[0], cp.pos[1]); ctx.rotate(-cp.pitch); ctx.lineWidth = 1 / s; ctx.strokeStyle = '#4fc3e8';

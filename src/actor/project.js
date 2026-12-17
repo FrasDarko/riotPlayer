@@ -19,7 +19,7 @@
  *
  * API (Rock.actor.project): project(rig, fkResult, opts) -> { parts (in draw order), bones2d, toViewer, z0, S }
  *   opts = { px, py, z0, state: {} (keep between frames), hysteresis (world units, default 0.25 = 1 cm) }
- * projector(px, py, z0) -> { P, lift, toViewer }; depthOrder(parts, state, hysteresis, fixed) -> parts in draw order
+ * projector(px, py, z0) -> { P, lift, toViewer, sphere (a sphere's drawn outline) }; depthOrder(parts, state, hysteresis, fixed) -> parts in draw order
  *   (the Crawler's too); hull(points2d), closest(a, b, c, d)
  */
 (function actorProjectModule(Rock) {
@@ -179,10 +179,16 @@
   // H world units of depth; fixed: 'idA|idB' -> A always before B (also the Crawler's, Rock.crawler)
   // the scene's projection: P (3D -> the drawn 2D), lift (a drawn point at depth z -> its 3D point: where a foot at that
   // depth stands on the level's profile), toViewer (the unit direction to the viewer)
+  // sphere(c, r): a sphere's outline as drawn - the ball's image under the projection M = [[1, 0, px], [0, 1, -py]] is the
+  // ellipse of shape r^2 M M^T: its centre, semi-axes a >= b and the major axis' angle (an upright ellipse 1.08 times
+  // taller than wide at py 0.4)
   function projector(px, py, z0) {
     z0 = z0 || 0;
-    return { P: v => [v[0] + px * (v[2] - z0), v[1] - py * (v[2] - z0)], lift: (q, z) => [q[0] - px * (z - z0), q[1] + py * (z - z0), z],
-      toViewer: V.norm([px, -py, -1]) };
+    const A = 1 + px * px, B = -px * py, C = 1 + py * py, h = Math.hypot((A - C) / 2, B);
+    const ka = Math.sqrt((A + C) / 2 + h), kb = Math.sqrt((A + C) / 2 - h), ang = 0.5 * Math.atan2(2 * B, A - C);
+    const P = v => [v[0] + px * (v[2] - z0), v[1] - py * (v[2] - z0)];
+    return { P, lift: (q, z) => [q[0] - px * (z - z0), q[1] + py * (z - z0), z],
+      toViewer: V.norm([px, -py, -1]), sphere: (c, r) => ({ c: P(c), a: r * ka, b: r * kb, ang }) };
   }
 
   function depthOrder(parts, st, H, fixed) {

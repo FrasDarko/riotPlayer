@@ -7,6 +7,9 @@
  * components), and the parts on the far side of the body are darker (far = larger z than the pelvis), so near and far
  * limbs read apart in the side view. The head shows where she looks: face and eyes are drawn only on the side facing
  * the viewer.
+ * Part types: capsule, hulls (convex pieces, one outline), polys, profile, head (hers), shape (layers of rings filled as
+ * one path each, evenodd for holes: the Crawler's gears), orb (a glowing sphere: its drawn ellipse c, rx, ry, ang; the
+ * light it adds round it, before it and, softly, over everything after it; energy arcs inside it; p.glow its brightness).
  *
  * API (Rock.render.actor): draw(ctx, proj, opts)   opts = { light: [lx, ly, lz], palette, outline (world units),
  *   debug: { joints, order, com } }; PALETTE
@@ -72,6 +75,44 @@
         ctx.closePath();
         ctx.fillStyle = fillLit(col, k, a[0], a[1], b[0], b[1], Math.max(p.ra, p.rb));
         ctx.fill(); ctx.stroke();
+      } else if (p.type === 'shape') {
+        // layers of rings, each filled as one path (evenodd: holes - a gear's rim round its spokes) and outlined
+        for (const Ly of p.layers) {
+          ctx.beginPath();
+          for (const ring of Ly.rings) { ctx.moveTo(ring[0][0], ring[0][1]); for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i][0], ring[i][1]); ctx.closePath(); }
+          ctx.fillStyle = fillLit(pal[Ly.col] || col, k, p.a[0], p.a[1], p.b[0], p.b[1], p.gr || p.ra);
+          ctx.fill(Ly.evenodd ? 'evenodd' : 'nonzero'); ctx.stroke();
+        }
+      } else if (p.type === 'orb') {
+        // a glowing sphere (its drawn outline: the ellipse c, rx, ry, ang - Rock.actor.project's sphere): its light on what
+        // lies behind it (added), the body hot at its heart, the energy inside it (rings added, clipped to it, the far
+        // halves dimmer), a gloss toward the light; p.glow: its brightness (1 at rest)
+        const g = p.glow != null ? p.glow : 1, c = p.c, base = ctx.getTransform(), an = p.ang || 0;
+        ctx.translate(c[0], c[1]); ctx.rotate(an); ctx.scale(1, p.ry / p.rx);
+        // (the light's way in the ellipse's own frame)
+        const llx = lx * Math.cos(an) + ly * Math.sin(an), lly = -lx * Math.sin(an) + ly * Math.cos(an);
+        const r = p.rx, halo = (r0, r1, al) => { const h = ctx.createRadialGradient(0, 0, r0, 0, 0, r1), cc = rgb(pal[p.col]);
+          h.addColorStop(0, 'rgba(' + cc.join(',') + ',' + al + ')'); h.addColorStop(1, 'rgba(' + cc.join(',') + ',0)');
+          ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = h; ctx.beginPath(); ctx.arc(0, 0, r1, 0, Math.PI * 2); ctx.fill();
+          ctx.globalCompositeOperation = 'source-over'; };
+        halo(0.85 * r, 1.8 * r, Math.min(0.45, 0.3 * g));
+        const body = ctx.createRadialGradient(0.14 * r * llx, 0.14 * r * lly, 0, 0, 0, r);
+        body.addColorStop(0, shade(pal[p.hot], Math.min(1.1, 0.9 + 0.1 * g))); body.addColorStop(0.3, shade(pal[p.col], 0.95 + 0.3 * g));
+        body.addColorStop(0.78, shade(pal[p.col], 0.6 + 0.2 * g)); body.addColorStop(1, shade(pal[p.deep], 0.8 + 0.2 * g));
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill();
+        ctx.save(); ctx.clip(); ctx.setTransform(base);
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = shade(pal[p.hot], 1);
+        for (const a of p.arcs || []) {
+          ctx.globalAlpha = Math.min(1, a.a * g); ctx.lineWidth = a.w;
+          ctx.beginPath(); a.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke();
+        }
+        ctx.restore();
+        // (the gloss: toward the scene's light)
+        const gl = ctx.createRadialGradient(0.42 * r * llx, 0.42 * r * lly, 0, 0.42 * r * llx, 0.42 * r * lly, 0.38 * r);
+        gl.addColorStop(0, 'rgba(255,255,255,0.55)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = gl; ctx.fill();
+        ctx.strokeStyle = shade(pal[p.deep], 0.7); ctx.stroke();
+        ctx.setTransform(base); ctx.strokeStyle = pal.outline;
       } else if (p.type === 'head') {
         // skin silhouette (outline), then hair and face in the order of where she looks
         const c = proj.P(p.c3), fwd = Rock.actor.math.Q.rotate(p.R, [1, 0, 0]), rr = p.ra;
@@ -87,6 +128,14 @@
           ctx.beginPath(); ctx.arc(q[0], q[1], 1.1 * S * Math.min(1, 0.4 + v), 0, Math.PI * 2); ctx.fillStyle = pal.eye; ctx.fill();
         }
       }
+    }
+    // (a glowing part's light over everything in front of it too: added, softly)
+    for (const p of proj.parts) {
+      if (p.type !== 'orb') continue;
+      const g = p.glow != null ? p.glow : 1, cc = rgb(pal[p.col]), r1 = 2.4 * p.rx, h = ctx.createRadialGradient(p.c[0], p.c[1], 0.6 * p.rx, p.c[0], p.c[1], r1);
+      h.addColorStop(0, 'rgba(' + cc.join(',') + ',' + Math.min(0.24, 0.12 * g) + ')'); h.addColorStop(1, 'rgba(' + cc.join(',') + ',0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = h; ctx.beginPath(); ctx.arc(p.c[0], p.c[1], r1, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
     }
     const dbg = opts.debug || {};
     if (dbg.joints && proj.bones2d) {

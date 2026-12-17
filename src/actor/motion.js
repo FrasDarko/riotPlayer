@@ -7,7 +7,7 @@
  *   t = time in seconds; opts = { base: joint parameters of the standing pose (default POSES.stand), yaw, x, y (the
  *   physics position: the feet, on the ground), exertion (0 = rested ... 1 = right after a sprint), amp (0..1, scales
  *   the idle motion, e.g. fading it out when she starts to move), state ({} kept between calls: breathing phase),
- *   cheat, seed }
+ *   cheat, seed, crouch (0 upright .. 1 crouched, eased by the caller: CROUCH) }
  *   The FEET STAY PLANTED: their ankles are anchored where the standing template puts them and the legs reach them
  *   with the two-bone IK (Rock.actor.ik), so the pelvis can sway and shift its weight while the soles stay on the ground.
  *   - breathing: b(t) in 0..1 (inspiration rising over the inspiratory share of the cycle, expiration falling); the
@@ -17,6 +17,8 @@
  *   - weight shift: the pelvis moves over the loaded leg and drops on the unloaded side (hip load / unload strategy,
  *     Winter 1995; shifts at intervals, Duarte & Zatsiorsky 1999); the unloaded knee bends by itself through the IK,
  *     the spine bends back so the head stays over the feet.
+ *   - crouched (CROUCH): the trunk leaned, the pelvis lower and back until the centre of mass is over the feet as
+ *     upright, the knees over the toes, the heels rising past the ankle's limit; gait() takes inp.crouch the same way.
  * selfTest() -> [{ name, ok, info }]
  */
 (function actorMotionModule(Rock) {
@@ -79,6 +81,35 @@
   // a lean of the trunk (deg, + forward) shared as in the gait: 30 % pelvis, 70 % spine, the neck keeps the head level
   function leanTrunk(add, l) { add('pelvis', 0, 0.3 * l); add('spine1', 0, 0.3 * l); add('spine2', 0, 0.25 * l); add('spine3', 0, 0.15 * l); add('neck', 0, -0.6 * l); }
 
+  // CROUCHING (the user, 2026-12-17: she crouches and walks crouched). k (0 upright .. 1 crouched) is the app's, eased;
+  // idle and gait take it (opts.crouch, inp.crouch). Its depth is the game's: her drawn top 134-136 cm against 180 cm
+  // standing, under the physics' crouched box (132 cm) as the standing top is over its box [D]; its shape from walking
+  // with bent hips and knees (SOURCES.md, "Crouching"):
+  // - the trunk leans forward ~25 deg from the vertical with the hips and knees bent, ~35 with the trunk bent too, the
+  //   pelvis tilted forward 11-22 deg more than upright (Johnson, O'Neill & Umberger 2021 [M]) -> lean 42 (deeper than
+  //   their posture: her head under a low ceiling), the gait's split (30 % pelvis, 70 % spine, the neck taking back 0.6
+  //   of it) [D];
+  // - the pelvis `drop` cm lower, by smooth(k) (a knee near straight bends as the root of the drop: lowered in step
+  //   with k, it started bending at once, 4 cm a frame at the knee). Standing: moved along the way she faces until her
+  //   centre of mass is where it is upright over her feet (`balance` iterations) - 17 cm back over the heels. Walking:
+  //   every key's foot where the upright key puts it under the hip, the hip `drop` lower and the foot `ahead` cm further
+  //   forward (as standing), the thigh and shank from the two links - the keys stay one leg's path and the stance's
+  //   reach is the upright one's. Hips to 93 deg and knees to 100 in stance, 123 in the swing: past the 69 and 92 of
+  //   bent-hip bent-knee walking (Wang et al. 2003 [M]), as deep as her low head needs [D];
+  // - the ankle more dorsiflexed through stance, still a heel strike (Johnson 2021 [M]): walking, the heel rises from
+  //   GAIT.walk.dfMax + dfMax deg (15 -> 25: room left in the ankle's swing ellipse for the foot's turn); standing, from
+  //   heel.df deg, softly over heel.soft deg, the foot turning about its ball (a deep squat on flat feet needs more than
+  //   the ankle's 30 deg) [D];
+  // - the steps a little shorter and quicker: stride -6 %, frequency +7 % from upright to the trunk bent (Grasso, Zago
+  //   & Lacquaniti 2000 [W: via a secondary source]) -> stride x 0.94 at the same speed [D];
+  // - wider steps: 0.14 -> 0.21 m (Johnson 2021, the bent posture with its trunk and pelvis pitching [M]) -> half +3.5 cm;
+  // - the arms hang from the leaning shoulders (shoulder flexion ~ the trunk's lean, arm: share of it) with the elbows
+  //   bent more (elbow, deg) [D].
+  const CROUCH = {
+    lean: 42, arm: 0.8, elbow: 20, width: 3.5, stride: 0.94,
+    drop: 32, ahead: 17, dfMax: 10,              // cm, cm, deg (walking)
+    balance: 3, heel: { df: 26, soft: 6 } };     // (standing)
+
   function idle(rig, t, opts) {
     opts = opts || {};
     const R = RIG(), P = Object.assign({}, IDLE, opts.params), S = rig.S, yaw = opts.yaw || 0, amp = opts.amp != null ? opts.amp : 1;
@@ -88,10 +119,10 @@
     const tpl = R.ground(rig, { j: base, yaw }, opts.x || 0, opts.y || 0, fo), rt = R.fk(rig, tpl, fo);
     // the feet: where the standing template puts them, or (after walking) where they are (opts.anchors: world ankle
     // positions); opts.settle = { R | L: { from, t, dur } } moves a foot from `from` to its anchor in a short step
-    const anchor = { R: rt.by.shank_R.e, L: rt.by.shank_L.e }, footR = { R: rt.by.foot_R.R, L: rt.by.foot_L.R };
+    const anchor = { R: rt.by.shank_R.e, L: rt.by.shank_L.e }, footR = { R: rt.by.foot_R.R, L: rt.by.foot_L.R }, down = { R: 1, L: 1 };
     if (opts.anchors) for (const s of ['R', 'L']) if (opts.anchors[s]) anchor[s] = opts.anchors[s];
     if (opts.settle) for (const s of ['R', 'L']) { const st2 = opts.settle[s];
-      if (st2 && st2.t < st2.dur) { const u = smooth(st2.t / st2.dur), a2 = V.lerp(st2.from, anchor[s], u); anchor[s] = [a2[0], a2[1] - Math.sin(Math.PI * u) * 6 * rig.S, a2[2]]; } }
+      if (st2 && st2.t < st2.dur) { const u = smooth(st2.t / st2.dur), a2 = V.lerp(st2.from, anchor[s], u); anchor[s] = [a2[0], a2[1] - Math.sin(Math.PI * u) * 6 * rig.S, a2[2]]; down[s] = u; } }
     const fwd = Q.rotate(rt.Rw, [1, 0, 0]), right = Q.rotate(rt.Rw, [0, 0, 1]), hipH = (anchor.R[1] - rt.by.pelvis.p[1]) / S;
     // breathing: the phase advances with the rate (kept in state so the rate can change smoothly)
     const B = P.breath, rate = B.rateRest + (B.rateMax - B.rateRest) * ex, depth = 1 + (B.depthMax - 1) * ex;
@@ -114,28 +145,71 @@
     // a stop's absorption (opts.brake from brakeAt): the pelvis lower and behind the feet, the trunk leaning back
     const bk = opts.brake;
     if (bk) { root = V.madd([root[0], root[1] + bk.drop * S, root[2]], fwd, -bk.back * S); leanTrunk(add, bk.lean); }
-    const pose = { j, q: {}, root, yaw, breath: b };
-    // the pelvis drops until both legs reach their ankles (the loaded leg straightens, as in relaxed standing; its hip
-    // rises with the obliquity and the lean)
-    let r1 = R.fk(rig, pose, fo);
-    for (let it = 0; it < 3; it++) {
-      let ex = 0;
-      for (const s of ['R', 'L']) {
-        const sh = rig.by['shank_' + s], reach = (V.len(sh.at) + V.len(sh.to)) * S * 0.9985;
-        ex = Math.max(ex, V.len(V.sub(anchor[s], r1.by['thigh_' + s].p)) - reach);
+    // the legs of a pose: the pelvis drops until both legs reach their ankles (the loaded leg straightens, as in relaxed
+    // standing; its hip rises with the obliquity and the lean); they reach the anchored ankles, knees toward the front
+    // (crouched, toward the way the foot points: the knee over the toes [D]); the feet keep the template's world
+    // orientation - unless the ankle would dorsiflex past CROUCH.heel: then the heel rises, the foot turning about its
+    // ball with the toes flat on the ground (from 6 deg before it, softly; the angle kept from the last frame and
+    // corrected once a call: the heel's rise lifts the ankle and stands the shank up [D]); a foot still stepping to its
+    // place (opts.settle) turns about its ankle at first, about its ball as it comes down - from the walk its ankle is
+    // where it was drawn, the ball's turn had moved it 12 cm in a frame
+    const ck = Math.max(0, Math.min(1, opts.crouch || 0)), up = [0, -1, 0], d2r = Math.PI / 180;
+    const footF = {}, pole = {}, ballF = {};
+    for (const s of ['R', 'L']) { const f = Q.rotate(footR[s], [1, 0, 0]), fh = V.norm(V.sub(f, V.scale(up, V.dot(f, up))));
+      footF[s] = fh; pole[s] = ck > 0 ? V.norm(V.lerp(fwd, fh, ck)) : fwd;
+      const bp = rig.desc.points.ball[1]; ballF[s] = V.add(rig.by['toes_' + s].at, s === 'L' ? [bp[0], bp[1], -bp[2]] : bp); }
+    const HL = CROUCH.heel, soft = x => x <= -HL.soft ? 0 : x >= HL.soft ? x : (x + HL.soft) * (x + HL.soft) / (4 * HL.soft);
+    const legs = ps => {
+      let r1 = R.fk(rig, ps, fo);
+      for (let it = 0; it < 3; it++) {
+        let ex = 0;
+        for (const s of ['R', 'L']) {
+          const sh = rig.by['shank_' + s], reach = (V.len(sh.at) + V.len(sh.to)) * S * 0.9985;
+          ex = Math.max(ex, V.len(V.sub(anchor[s], r1.by['thigh_' + s].p)) - reach);
+        }
+        if (ex <= 0) break;
+        ps.root = [ps.root[0], ps.root[1] + ex * 1.05, ps.root[2]];
+        r1 = R.fk(rig, ps, fo);
       }
-      if (ex <= 0) break;
-      pose.root = root = [root[0], root[1] + ex * 1.05, root[2]];
-      r1 = R.fk(rig, pose, fo);
+      const solve = ph => { const out = {};
+        for (const s of ['R', 'L']) {
+          const fR = ph[s] > 0 ? Q.mul(footR[s], Q.rotZ(-ph[s] * d2r)) : footR[s];
+          const anc = ph[s] > 0 ? V.madd(anchor[s], V.sub(Q.rotate(footR[s], ballF[s]), Q.rotate(fR, ballF[s])), S * down[s]) : anchor[s];
+          const ik = out[s] = IK().twoBone(rig, r1, 'thigh_' + s, 'shank_' + s, anc, pole[s], 1);
+          ps.q['thigh_' + s] = ik.qUpper; ps.q['shank_' + s] = ik.qLower;
+          const Rth = Q.mul(r1.by.pelvis.R, ik.qUpper), Rsh = Q.mul(Rth, ik.qLower);
+          ps.q['foot_' + s] = Q.mul(Q.conj(Rsh), fR);
+        }
+        return out; };
+      const ph0 = st.heel || { R: 0, L: 0 }, ik0 = solve(ph0), ph = {};
+      for (const s of ['R', 'L']) { const kv = V.sub(ik0[s].knee, ik0[s].end);
+        ph[s] = soft(Math.atan2(V.dot(kv, footF[s]), V.dot(kv, up)) / d2r - HL.df); }
+      if (ph.R !== ph0.R || ph.L !== ph0.L) solve(ph);
+      if (ph.R > 0 || ph.L > 0) { ps.j = Object.assign({}, ps.j);
+        for (const s of ['R', 'L']) if (ph[s] > 0) { const t0 = ps.j['toes_' + s] || [0, 0, 0]; ps.j['toes_' + s] = [t0[0] + ph[s], t0[1], t0[2]]; } }
+      ps.heel = ph;
+      return ps;
+    };
+    const keep = p => { st.heel = p.heel; delete p.heel; return p; };
+    if (!(ck > 0)) { st.crouchB = 0; return keep(legs({ j, q: {}, root, yaw, breath: b })); }
+    // CROUCHED (CROUCH): the trunk leaned, the arms hanging from it with the elbows bent, the pelvis lower; then moved
+    // along the way she faces until her centre of mass is where it is upright this frame, over the same feet (the
+    // difference is the crouch's alone - none as k goes to 0). The pelvis lowers by smooth(k): near straight a knee
+    // bends as the root of the drop - lowered in step with k, it started bending at once, 4 cm a frame at the knee [D]
+    const C = CROUCH, up0 = legs({ j: Object.assign({}, j), q: {}, root: root.slice(), yaw, breath: b }), fwdC = V.dot(R.fk(rig, up0, fo).com, fwd);
+    leanTrunk(add, C.lean * ck);
+    for (const s of ['R', 'L']) { add('upperarm_' + s, 0, C.arm * C.lean * ck); add('forearm_' + s, 0, C.elbow * ck); }
+    const rootC = [root[0], root[1] + C.drop * smooth(ck) * S, root[2]];
+    let bsh = st.crouchB || 0, pose = null;
+    for (let it = 0; it < C.balance; it++) {
+      pose = legs({ j, q: {}, root: V.madd(rootC, fwd, bsh), yaw, breath: b });
+      const err = V.dot(R.fk(rig, pose, fo).com, fwd) - fwdC;
+      if (Math.abs(err) < 0.02 * S) break;
+      bsh -= err / 0.8;
+      if (it === C.balance - 1) pose = legs({ j, q: {}, root: V.madd(rootC, fwd, bsh), yaw, breath: b });
     }
-    // legs: reach the anchored ankles, knees toward the front; feet keep the template's world orientation
-    for (const s of ['R', 'L']) {
-      const ik = IK().twoBone(rig, r1, 'thigh_' + s, 'shank_' + s, anchor[s], fwd, 1);
-      pose.q['thigh_' + s] = ik.qUpper; pose.q['shank_' + s] = ik.qLower;
-      const Rth = Q.mul(r1.by.pelvis.R, ik.qUpper), Rsh = Q.mul(Rth, ik.qLower);
-      pose.q['foot_' + s] = Q.mul(Q.conj(Rsh), footR[s]);
-    }
-    return pose;
+    st.crouchB = bsh;
+    return keep(pose);
   }
 
   // ---------------------------------------------------------------- phase 2b: GAIT (walk and run on flat ground)
@@ -412,10 +486,24 @@
   // landed; the next footprint is predicted from the current speed every frame (Johansen 2009) until the foot lands.
   // ---- per-mode setup (pure): everything the gait needs at speed v for walking (run false) or running (run true)
   const rot2 = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-  function modeSetup(rig, v, run) {
-    const G = GAIT, W = run ? G.run : G.walk, S = rig.S, gp = gaitParams(v, run), d2r = Math.PI / 180;
+  // (ck: crouched, 0..1 - CROUCH: walking only; the stride shorter at the same speed; every key's foot where the
+  // upright key puts it under the hip, the hip `drop` lower and the foot `ahead` further forward: the thigh and shank
+  // from the two links, the knee forward - the keys stay one leg's path, the stance's reach the same, the pelvis as
+  // high at contact as at toe-off (added to the keys' angles instead, the pelvis rose 24 cm through a stance and fell
+  // back at the next contact) [D])
+  function modeSetup(rig, v, run, ck) {
+    const G = GAIT, W = run ? G.run : G.walk, S = rig.S, d2r = Math.PI / 180;
+    const C = !run && ck > 0 ? CROUCH : null, gp0 = gaitParams(v, run), cs = C ? 1 + (C.stride - 1) * ck : 1;
+    const gp = C ? Object.assign({}, gp0, { fs: gp0.fs / cs, L: gp0.L * cs, sf: gp0.sf / cs }) : gp0;
     const val = x => typeof x === 'number' ? x : lerpTab(x, v);
     const T = V.len(rig.by.shank_R.at), Lsh = V.len(rig.by.shank_R.to), Lu = gp.L * 100 * S;
+    // ([thigh, shank], deg from the vertical, forward +: the foot's place under the hip (cm), moved, and the two links
+    // to it)
+    const low = a2 => { if (!C) return a2;
+      const x = T * Math.sin(a2[0] * d2r) + Lsh * Math.sin(a2[1] * d2r) + C.ahead * smooth(ck), y = T * Math.cos(a2[0] * d2r) + Lsh * Math.cos(a2[1] * d2r) - C.drop * smooth(ck);
+      const d = Math.max(Math.abs(T - Lsh) + 1e-3, Math.min(T + Lsh - 1e-3, Math.hypot(x, y))), b0 = Math.atan2(x, y) / d2r;
+      const aT = Math.acos((T * T + d * d - Lsh * Lsh) / (2 * T * d)) / d2r, aL = Math.acos((Lsh * Lsh + d * d - T * T) / (2 * Lsh * d)) / d2r;
+      return [b0 + aT, b0 - aL]; };
     const WA = run ? null : walkAngles(v);
     let ic = WA ? WA.ic.slice() : lerpVec(W.ic, v), toA = WA ? WA.to.slice() : lerpVec(W.to, v);
     const ms1 = WA ? WA.ms : lerpVec(W.ms, v), sp = WA ? WA.sp : lerpVec(W.swingPeak, v);
@@ -435,25 +523,28 @@
     let klo = 0.4, khi = 2.0;
     for (let it = 0; it < 30; it++) { const km = (klo + khi) / 2; if (reachOf(km) < Dmeas) klo = km; else khi = km; }
     const kAng = (klo + khi) / 2;
-    ic = scaleA(ic, kAng); toA = scaleA(toA, kAng);
-    const msA = [ms1[0] * kAng, ms1[0] * kAng - (ms1[0] - ms1[1]), ms1[2]];
+    const icS = scaleA(ic, kAng);   // (upright: the swing keys' shift below)
+    ic = low(icS); toA = low(scaleA(toA, kAng));
+    const msA = low([ms1[0] * kAng, ms1[0] * kAng - (ms1[0] - ms1[1])]).concat([ms1[2]]);
+    const spL = low([sp[0], sp[0] - sp[1]]), spC = C ? [spL[0], spL[0] - spL[1], sp[2]] : sp;
     const ahead = (T * Math.sin(ic[0] * d2r) + Lsh * Math.sin(ic[1] * d2r)) * S, behind = -(T * Math.sin(toA[0] * d2r) + Lsh * Math.sin(toA[1] * d2r)) * S;
     const duty = Math.max(0.15, Math.min(0.75, (ahead + behind + roll) / Lu));
     // swing keys after the peak knee flexion (walk: the hip's swing maximum; run: knee drive and terminal swing)
     // (the keys lead to the measured contact pose; the contact pose was scaled with the stance above, so the keys move
     // with it, more toward the contact - no lurch onto a contact angle the keys did not lead to [D])
-    const icRaw = WA ? WA.ic : lerpVec(W.ic, v), dI = [ic[0] - icRaw[0], ic[1] - icRaw[1]];
+    const icRaw = WA ? WA.ic : lerpVec(W.ic, v), dI = [icS[0] - icRaw[0], icS[1] - icRaw[1]];
     // (the drive, GAIT.drive: running only)
     const D = G.drive, dk = run ? smooth((v - D.v[0]) / (D.v[1] - D.v[0])) : 0;
     const keys = (WA ? [WA.late] : lerpKeys(W.swingKeys, v)).filter(k => k[0] > sp[2] + 0.02 && k[0] < 0.99)
       .map(([u, a, b], i) => { const w = Math.pow((u - sp[2]) / (1 - sp[2]), 2), kn = D.knee * dk * (i === 0 ? 1 : i === 1 ? 0.5 : 0);
-        return [u, a + dI[0] * w + kn, b + dI[1] * w]; });
-    return { run, fs: gp.fs, L: gp.L, Lu, duty, dutyMeas: gp.duty, sf: gp.sf, kAng, ic, toA, msA, sp, keys, alpha, toeOff, toeMax,
-      strikeRel, ahead, heelRocker: W.heelRocker, heelOff: W.heelOff, swingPlantar: W.swingPlantar, dfMax: W.dfMax,
-      stepWidth: W.stepWidth, toeOut: W.toeOut, yawA: val(W.pelvisYaw) + D.pelvis * dk, obl: val(W.obliquity), tilt: val(W.tilt),
-      tiltWave: run ? 2.75 : 1, armA: val(W.armAmp) * (1 + D.arm * dk), el: val(W.elbow), lean: run ? val(W.lean) + D.lean * dk : 0,
+        return [u].concat(low([a + dI[0] * w + kn, b + dI[1] * w])); });
+    const cc = C ? ck : 0, Cc = CROUCH;
+    return { run, fs: gp.fs, L: gp.L, Lu, duty, dutyMeas: gp.duty, sf: gp.sf, kAng, ic, toA, msA, sp: spC, keys, alpha, toeOff, toeMax,
+      strikeRel, ahead, heelRocker: W.heelRocker, heelOff: W.heelOff, swingPlantar: W.swingPlantar, dfMax: W.dfMax + (C ? Cc.dfMax * ck : 0),
+      stepWidth: W.stepWidth + Cc.width * cc, toeOut: W.toeOut, yawA: val(W.pelvisYaw) + D.pelvis * dk, obl: val(W.obliquity), tilt: val(W.tilt),
+      tiltWave: run ? 2.75 : 1, armA: val(W.armAmp) * (1 + D.arm * dk), el: val(W.elbow) + Cc.elbow * cc, lean: (run ? val(W.lean) + D.lean * dk : 0) + Cc.lean * cc,
       trunkWave: (W.trunkWave || 0) + D.trunkWave * dk, drive: dk,
-      yawPhase: W.yawPhase || 0, oblPhase: W.oblPhase || 0, armMean: (W.armMean || 0) + D.armMean * dk, elAmp: val(W.elbowAmp || 0) * (1 + D.elbow * dk),
+      yawPhase: W.yawPhase || 0, oblPhase: W.oblPhase || 0, armMean: (W.armMean || 0) + D.armMean * dk + Cc.arm * Cc.lean * cc, elAmp: val(W.elbowAmp || 0) * (1 + D.elbow * dk),
       // the thorax's rotation in space: walking against the pelvis (thoraxSpace x its rotation, opposite), running its
       // own wave; the head's share of it
       thA: run ? thoraxYaw(rig) + D.thorax * dk : W.thoraxSpace * val(W.pelvisYaw), thPhase: run ? W.thoraxPhase : (W.yawPhase || 0) + 0.5, headShare: W.headShare || 0 };
@@ -507,7 +598,9 @@
     if (st.runK == null) { st.runT = v > (G.switchUp + G.switchDown) / 2 ? 1 : 0; st.runK = st.runT; }
     // (each setup within its mode's range: the mix lasts a step, and a game's start reaches a sprint well within it - the
     // walk regressions at 9 m/s put the pelvis near the floor, a squat in every standing start)
-    const Pw = modeSetup(rig, Math.min(v, G.switchUp + 0.4), false), Pr = modeSetup(rig, Math.max(v, G.switchDown - 0.4), true);
+    // (crouched - inp.crouch, 0..1, CROUCH -: the walk's setup bent)
+    const ck = Math.max(0, Math.min(1, inp.crouch || 0));
+    const Pw = modeSetup(rig, Math.min(v, G.switchUp + 0.4), false, ck), Pr = modeSetup(rig, Math.max(v, G.switchDown - 0.4), true);
     const P = mixSetup(Pw, Pr, st.runK), runK = st.runK, run = runK >= 0.5;
     const Lu = P.Lu, duty = P.duty;
     const dx = st.x != null ? inp.x - st.x : 0;
@@ -3134,6 +3227,6 @@
   }
 
   Rock.actor = Rock.actor || {};
-  Rock.actor.motion = { batGrip, gripStep, propFree, SLIDE, slide, slideStart, IDLE, BRAKE, brakeAt, AIR, LAND, ROLL, air, airStart, airDouble, predictLanding, landing, landAt, roll, rollStart, CART, cartStart, cartwheel, spinOf, groundPen, bodySpheres, WALL, wall, SLOPE, slope, slopeStart, idle, weight, GAIT, gaitParams, gaitCycle, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
+  Rock.actor.motion = { batGrip, gripStep, propFree, SLIDE, slide, slideStart, IDLE, CROUCH, BRAKE, brakeAt, AIR, LAND, ROLL, air, airStart, airDouble, predictLanding, landing, landAt, roll, rollStart, CART, cartStart, cartwheel, spinOf, groundPen, bodySpheres, WALL, wall, SLOPE, slope, slopeStart, idle, weight, GAIT, gaitParams, gaitCycle, gait, gaitStart, batClear, BAT_CLEAR, selfTest };
   (Rock.modules = Rock.modules || {}).actorMotion = actorMotionModule;
 })(globalThis.Rock = globalThis.Rock || {});

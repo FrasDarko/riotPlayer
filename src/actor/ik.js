@@ -11,7 +11,9 @@
  * reach(H, target, T, L, pole, opt) -> { knee, end, u, pole, dist }: the two-bone geometry alone, any skeleton (her limbs
  *   through twoBone, the Crawler's legs): from H, bones T and L, the end toward `target` clamped to [opt.dmin, opt.dmax],
  *   the middle joint toward `pole`; dist the target's distance (unclamped). opt.dirIfNone(), opt.poleIfNone(): the
- *   reach's direction at the root itself, the pole along the reach.
+ *   reach's direction at the root itself, the pole along the reach. opt.soft: a band inside each limit - a target
+ *   nearer a limit than it comes in exponentially, so the middle joint straightens (or folds) without a snap (Nicholas,
+ *   soft IK; her legs' own softReach in motion.js, the Crawler's legs here).
  * orient(rig, r, id, Rworld) -> the local quaternion that gives bone `id` the world rotation Rworld under its parent
  * fromBasis(x, y, z) -> quaternion of the rotation whose columns are the unit vectors x, y, z
  */
@@ -37,6 +39,8 @@
     const dist = dl;
     if (dl < 1e-9) { d = opt.dirIfNone ? opt.dirIfNone() : [0, -1, 0]; dl = dmin; }
     const u = V.scale(d, 1 / dl);
+    if (opt.soft > 0) { const s = Math.min(opt.soft, 0.5 * (dmax - dmin)), d0 = dmax - s, d1 = dmin + s;
+      if (dl > d0) dl = d0 + s * (1 - Math.exp(-(dl - d0) / s)); else if (dl < d1) dl = d1 - s * (1 - Math.exp(-(d1 - dl) / s)); }
     dl = Math.max(dmin, Math.min(dmax, dl));
     // the bend plane: the pole made orthogonal to the reach direction
     let pp = V.sub(pole, V.scale(u, V.dot(pole, u)));

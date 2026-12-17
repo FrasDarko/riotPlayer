@@ -860,3 +860,91 @@ goes. The window's other ways (`TIM.ghosts`) are now their first `GHOST.len` 2 m
 long as the lit way at most - with an arrowhead, solid and faint; simulated 0.6 s, to their first bounce (was 3 s, three
 bounces, drawn to `BLS.pathLen`). The lit way is drawn whole as before. Seen headless at the default zoom and at 4 x:
 dim, three arrows from the meeting point; lit, the way and two arrows.
+
+**2026-12-17, the Crawler: the body's dynamics.** The user: faster and livelier, not jerky or too fast; this is phase 3
+of the three proposed (1 safety at speed, 2 speed, 3 the body's dynamics), done first. Measured first: the body glided
+as on a rail, 6 m/s^2 at the 99th percentile at every speed. Now (SOURCES.md, "The Crawler", Blickhan 1989 and
+Lasseter 1987 rows):
+- A dip at each touchdown over half the stance, deeper the faster it came down (1.2 cm per m/s, tanh-saturated at 2.5
+  m/s), its end's roll rocking (1.2 deg per m/s); as drawn, weighted by the weight on the legs (a ceiling: none).
+- Lower (4 cm) and leaning in (3 deg) from 1 to 2.5 m/s where the way goes on straight; held back starting and carried
+  on stopping by the keys' acceleration (up to 5 cm), the nod 1.5 deg per m/s^2 (was 0.7, by the measured
+  acceleration); crouched 4 cm before the way rises, let go as it rises.
+- The legs' soft reach in the shared two-bone solver (`ik.reach` `opt.soft`, her legs' band, 6 cm): the knee no longer
+  snaps straight at the leg's length (a swing off a ceiling: 3 569 m/s^2 at 1/4x in a frame).
+- Tried and dropped (measured): the dip through the body's springs (15 % of it came through); a hard cut at the
+  most (a kink: 289 m/s^2 at 1/10x); the shift and the nod by the measured or the drive's acceleration (the reach's clip
+  and the way's end shook it: ix to 10 cm, falls on the Crawler level; at a face's top it held the case against it 0.8
+  s); the crouch held on the way up a wall (knees 1.5x); the dip's time by the stance now (a step at a stop, 3x p99 at
+  1/10x); the lean over edges (its nose on a wall's top at 2 m/s).
+- Measured: the body's p99 on flat 6 -> 11 (1 m/s), 26 (2 m/s), smooth at 1/10x (largest under 1.5x its p99); the
+  knees' and feet's p99 the same or lower on every level (six starts each); falls on the Crawler level 2.2 s -> 0.03, in
+  the room 2.8 -> 0; case contact on the Crawler level 1.9 -> 1.1 s, the room 0.72 -> 0.05 s.
+- Open: the single frames over 2x the p99 are the swings' own and were there before - a long re-aimed swing passing
+  its hip, the leg folded to its limit (the Test level's slope at 1/4x, 5 000-14 000 m/s^2 in one frame; a ceiling's
+  corner on the Crawler level, 3 400-4 200): the swing to go round the hip's fold zone, or to be split. Going down a
+  face into an inside corner on the Test level the fit pulls the case into it (0.27 s, one start of six). Phases 1 and 2
+  (safety at speed, the speed) still to do.
+
+**2026-12-17, the Crawler: safety at speed, its speed 3 m/s; her jumps by her height.** The user: "do what is
+needed" (the open points of the body's dynamics, then phases 1 and 2), and: the Crawler's speed 3 m/s by default, her
+jump 3.5 m and the double jump 1.7 m, as factors of her height (1.75 m). Now (SOURCES.md, "The Crawler": the
+foothold casts, the fold, McGhee & Frank / Bretl, "Safety at speed"; "Jumps": the heights):
+- A swing's time by how fast it turns round its hip (up to 3x): the knees' largest at 1/4x on the Test level 13 812
+  -> 4 354 at 1 m/s.
+- Stuck (pushed, not going on for 0.2 s): its feet aimed straight on where the way ends with the ghost wedged.
+- Held on again at 1 m/s along the surface at most; its way along the body kept where the keys point across it.
+- A foot let go at its leg's limit eased onto the circle it is dragged on, free once its leg is folded back (a foot
+  dragged off a wall stood under the hip for good: a let-go loop along a floor, 4 s in the air at 3 m/s).
+- The arc for a foothold also at the leg's reach (over a thin plate's top); an edge's end face allowed behind the
+  hip (round under the eaves at 1-3 m/s, 3 of 6 fell); the ghost's correction no more than its step (a zigzag
+  way at a trapdoor's edge).
+- Hanging (a ceiling, an overhang past 45 deg): no faster than 1.2 m/s, one foot up at a time.
+- The defaults: the Crawler 3 m/s (saved settings from before kept but for the speed; the slider to 4 m/s), her
+  jumps k 2 and 0.97 of 1.75 m, their times kept (lower, not quicker); the 6 m platforms are out of reach now.
+- Measured (six starts each, SOURCES.md): at 3 m/s no falls on any level (HEAD: 1.1, 3.5, 1.4 s); the knees' and
+  feet's p99 at or under HEAD's but on the obstacle level (860 -> 866); their largest lower everywhere, at 1/10x
+  31 000-70 000 -> 6 000-12 000. At 1 m/s no falls, the knees' p99 lower on every level.
+- Tried and dropped: an acceleration of 4.5 m/s^2 (little faster, the knees harder, more case contact); slowing
+  before the legs' reach stops the body (smoother, but 7-12 % slower and falls again).
+- Open: the drive's clip by the legs' reach stops the body dead in a frame now and then (720 m/s^2 at 1/4x, as at
+  HEAD) - the body's p99 at 3 m/s 52-103 m/s^2, over the 30-60 aimed for; over the room's slab end onto its top the
+  case's corner scrapes the edge (2 s in one start of six at 1 m/s); the platforms 6 m up for her (to lower them, or
+  a higher double jump) - the user's call.
+
+**2026-12-17, the Crawler's new body.** The user: a round, glowing blue energy core must rule its body; several big
+gears turning; the body not symmetric. Now (`LOOK` in `src/crawler/crawler.js`, the drawing only):
+- The core: a 30 cm sphere in a dark socket between a heavy bronze block (the +x end: the big eye, her cradle on top)
+  and a smaller steel one (a small lamp, an exhaust out of its end). Its glow is added round it and, softly, over what
+  is in front of it; two energy rings turn inside it (faster with the gait's clock); it pulses slowly at rest and runs
+  up to 30 % brighter as it goes.
+- Five gears on the gait's clock: a big spoked one on the near side of each block, a pinion meshing with the rear one, a
+  crown pair meshing behind the core and rising over it (seen between the legs).
+- Shared: the renderer's `orb` and `shape` part types, `Rock.actor.project`'s `sphere` (a sphere's outline in the oblique
+  projection). Her drawing is unchanged.
+- Within the outline the old case was drawn with: the collision outline and the motion are unchanged (`step` reads none
+  of it; the pose carries `t` and `gearW` for the drawing). Checked in pictures: standing, walking, on a wall, on a
+  ceiling, in the cave's chimney.
+- Open: the near legs' hips and femurs cover much of the near gears; a bigger body would need the case's collision
+  outline (and with it the motion) to grow too - the user's call.
+
+**2026-12-17, crouching.** The user: she can crouch and walk crouched. Now (`CROUCH` in `src/actor/motion.js`, the box
+and the hand-overs in `src/playground.js`; sources: SOURCES.md, "Crouching"):
+- Down (S, arrow down) held on the ground crouches her; the box 33 u high, 1.1 m/s at most; let go, she stands where
+  the standing box has room. Under a low ceiling she stays down, walks out and stands; a jump from a crouch stands first,
+  none where she cannot stand.
+- Standing crouched: drawn top 134 cm (180 upright); knees 100 deg, hips 80; the heels up past 26 deg of
+  dorsiflexion (the soles had gone 3 cm into the ground at the ankle's limit). Walking crouched: top 130-136 cm, the
+  pelvis bob ~4 cm; knees to 100 in stance and 123 in the swing.
+- Measured (the app, frame by frame; the largest acceleration of the head, pelvis, hands, knees, ankles, toes, cm per
+  frame^2, and the soles against the ground): crouching and standing up 3.1 at 1x (2.2 the floor of the measure) and
+  none above the floor at 1/10x; crouched idle -> walk 18 -> 4.2 at 1x, the walk -> crouched stop 20 -> 2.5; at 1/4x
+  nothing above the floor at the switches; the soles 0.4 cm in crouched (as upright), at most 2-2.4 cm in for a few
+  frames when stopping and crouching, or crouching and starting, at the same moment.
+- Fixed on the way: per-key angle offsets for the walk made the pelvis rise 24 cm through a stance and fall back at
+  the contact (now the feet's places, the two links); the drop in step with k bent the near-straight knee at once (now
+  smooth(k)); the crouched idle's pelvis 17 cm back jumped at the switch to the walk (now the live cross-fade).
+- Seen while measuring, not from the crouch (open): the walk's swing foot loses its toe-out and twist in a frame at
+  toe-off (the knee ~5 cm sideways, 7.9 cm/frame^2 at 1/4x, upright too); the upright walk's start from standing jolts
+  the head and hands (8.9 at 1/4x); the idle's feet point with the body's turn to the viewer (10 deg), the walk's not,
+  so a planted foot turns 4 deg in a frame at every stop.

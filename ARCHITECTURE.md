@@ -190,14 +190,35 @@ look; the motions come in later phases. Pure modules (port them): `src/actor/mat
   pelvic obliquity of hip-shot standing (3 deg) has no measurement. Self test: ankles fixed over 90 s, soles on the
   ground, centre of mass over the feet, weight shifts present. In the app the idle runs on the ground when still and
   fades out with speed.
+- **Crouching (2026-12-17, `CROUCH` in `src/actor/motion.js`).** Down held on the ground crouches her: the physics'
+  box 33 u (132 cm) high, along at 1.1 m/s at most; up again only where the standing box has room (under a low ceiling
+  she stays down, and jumps only where she can stand). The app eases k (0..1) through a critically damped spring into
+  `idle` (`opts.crouch`) and `gait` (`inp.crouch`). Standing: the trunk leaned 42 deg, the pelvis 32 cm lower by
+  smooth(k) and back until the centre of mass is over the feet as upright, the knees over the toes, the heels rising
+  past 26 deg of dorsiflexion (the foot turning about its ball). Walking: each key's foot where the upright key puts it
+  under the hip, the hip 32 cm lower and the foot 17 cm further ahead, the leg's angles from the two links; stride x
+  0.94, steps 3.5 cm wider, the heel rising 10 deg later. Drawn top 134-136 cm (180 standing). The hand-overs crouched
+  (`animate`): into the walk the idle runs beside it for 0.25 s and the pose and pelvis fade from its into the walk's
+  (`ubBlend.live`); out of it the legs and the pelvis's turn blend with the carry on the same curve; both then reach
+  the legs again for the ankles blended in space (`ubBlend.feet`). Sources: SOURCES.md, "Crouching".
 
 ## The Crawler (the second player)
 
 Tab switches the keys between her and the Crawler: a 195 kg quadruped robot on four sprawled spider legs (half her
-height, three times her width and mass; RIOT ROOTS look: a bronze clockwork case with a blue core and a cradle for her
-on top). `src/crawler/crawler.js` is pure (`build`, `create`, `place`, `step`, `project`); the playground feeds it the
-keys, the level's `solidAt` and the physics' gravity, steps it in fixed steps of at most 1/120 s (exact in slow motion)
-and draws its parts with `Rock.render.actor.draw`. Sources and measurements: `docs/animation/SOURCES.md`, "The Crawler".
+height, three times her width and mass; RIOT ROOTS look: bronze, steel and brass clockwork). `src/crawler/crawler.js`
+is pure (`build`, `create`, `place`, `step`, `project`); the playground feeds it the keys, the level's `solidAt` and the
+physics' gravity, steps it in fixed steps of at most 1/120 s (exact in slow motion) and draws its parts with
+`Rock.render.actor.draw`. Sources and measurements: `docs/animation/SOURCES.md`, "The Crawler".
+
+**Its body (2026-12-17, `LOOK` in `crawler.js`):** a round, glowing blue energy core rules it, held between a heavy
+bronze block at its +x end (the big eye, her cradle on top) and a smaller steel one at the other (a small lamp, an
+exhaust); five gears turn with the gait's clock - a big one on the near side of each block, a pinion meshing with the
+rear one, a crown pair meshing behind the core and rising over it -; nothing symmetric. Everything is given in model cm
+at size 1 (profiles, centres, gear module and teeth) and scales with the size. The drawing stays inside the outline the
+old case was drawn with, so its collision outline and its motion are unchanged. The core is an `orb` part (its outline
+the projected sphere, `Rock.actor.project`'s `sphere`; its light added round it and, softly, over the parts in front;
+two energy rings turning inside it, quicker and brighter as it goes, a slow pulse at rest); the gears are `shape` parts
+(rings filled as one path, evenodd for the holes between the spokes). Both part types are in the shared renderer.
 
 - **The legs carry it.** The keys point a way on the screen; the way is latched along the body when near it, so a key
   held along a surface keeps it going round corners. Each foot finds a foothold on whatever surface its leg reaches

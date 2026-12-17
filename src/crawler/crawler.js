@@ -7,12 +7,13 @@
  * the tibia have lengths of their own. A leg: a hip yaw joint at a corner of the body, a short coxa, the femur rising
  * outward to the knee, the tibia falling to a passive ankle over the foot's claws - a sprawled leg as on the TITAN
  * walking robots and on spiders. The neutral stance is set by angles (STANCE), so the heights follow the lengths. The
- * body is the same fore and aft and does not turn (a robot walks either way; turned round on the spot by stepping, it
- * took seconds): a sensor eye at either end, the one the way it goes lit, cross-fading as it turns.
- * LOOK (RIOT ROOTS, the user 2026-12-15): the body a compact clockwork case of patinated bronze - its gears turning with
- * the gait's clock in a bay on the near side, the blue energy core at the main gear's hub -, open on top in its middle:
- * the cradle for her in the symbiosis (rig.cradle, pose.seat). Legs of bronze, worn steel and brass, heavy joints,
- * claws that spread on the surface along it and curl in as a foot swings. Simple shapes, no textures.
+ * body walks either way and does not turn (turned round on the spot by stepping, it took seconds): a sensor eye at
+ * either end, the one the way it goes lit, cross-fading as it turns.
+ * LOOK (RIOT ROOTS, the user 2026-12-15; the body 2026-12-17, LOOK): clockwork of patinated bronze, worn steel and brass,
+ * simple shapes, no textures. The body ruled by a round, glowing blue energy core, held between a heavy bronze block at
+ * one end (the big eye, on top the cradle for her in the symbiosis: rig.cradle, pose.seat) and a smaller steel one at the
+ * other (a small lamp, an exhaust); several big gears turning with the gait's clock; nothing symmetric. Legs of bronze,
+ * worn steel and brass, heavy joints, claws that spread on the surface along it and curl in as a foot swings.
  *
  * FRAMES as the player's (ARCHITECTURE.md): model cm, X to the body's +x end, Y up, Z right; world game units
  * (S = 0.25 u/cm), y down, z away from the viewer; world = pos + S·R·model, R = rotX(180°)·rotZ(pitch) - the pitch its
@@ -65,6 +66,12 @@
  * in the crawl it shifts toward the centroid of the feet it stands on before a foot lifts (static stability, McGhee &
  * Frank's support polygon). Falling, the legs reach out from the body (a foot that meets the level stands); holding on
  * again is caught by the spring, at the speed of the same fall under real gravity (the game's gravity is ~9x).
+ * Its dynamics, as drawn (the legs reach for it, the case's place is the fit's): a dip at each touchdown, down and up
+ * over half the stance, deeper the faster it came down, its end's roll rocking (the spring-mass leg, Blickhan 1989),
+ * as much as its weight is on its legs (a floor all, a ceiling none); lower and leaning in at speed where its way goes
+ * on straight; held back as the keys start it and carried on over its feet as they stop it, then back, its roll
+ * nodding (follow-through, Lasseter 1987); crouched before its way rises, let go as it rises (anticipation). The legs
+ * come to their length and their fold softly (the shared soft reach).
  *
  * API (Rock.crawler): DEFAULT, STANCE, GAIT, BODY, DRIVE, WAY, FOOT, build(dims) -> rig, gaitParams(rig, v m/s, o
  *   { swing (s), step (of the reach) }), create() -> state, place(state, x, y, roll) (the body's centre, world: its feet
@@ -73,7 +80,7 @@
  *     (u/s, u/s^2 at 195 kg), cling (deg: the steepest surface from the world's up it holds to), swing, step (the
  *     player's gait settings, gaitParams' o), solid (x, y: inside the level?), px, py (the projection), g, maxFall (the
  *     game's gravity, u/s^2; its fastest fall, u/s) }
- *   pose: { pos, R, pitch, facing, gear, legs [{ id, hip, base, knee, ankle, foot, grip, an (the contact's normal), miss,
+ *   pose: { pos, R, pitch, facing, gear, gearW (the gears' clock and its rate, cycles), t (s), legs [{ id, hip, base, knee, ankle, foot, grip, an (the contact's normal), miss,
  *     mode, to (a swing's target, world) }], gp, air, attached, speed (u/s), seat (the cradle's centre, world), way
  *     ([{ p, a }]: the way ahead - the ghost's centre, drawn, and roll - or null) }
  *   project(rig, pose, opts) -> { parts, S, zRef, P, toViewer, palette } for Rock.render.actor.draw (opts { px, py, state });
@@ -103,13 +110,22 @@
     tol: 0.09,                               // standing: a foot this far from its place (of the reach) steps [D]
     retarget: 0.75, minSwing: 0.06, airReach: 0.35, // re-aimed up to 3/4 of a swing; the shortest swing (s); a foot in the air reaches down (of the ride height) [D]
     jump: 0.25,                              // after 1/4 of a swing a re-aim this far (of the reach) is taken only if its footing is gone [D]
-    letGo: 0.06 };                           // a foot meeting the ground in the air: stands if its leg reaches it this long (s) [D]
+    letGo: 0.06,                             // a foot meeting the ground in the air: stands if its leg reaches it this long (s) [D]
+    soft: 6,                                 // cm: the legs' soft reach, inside their length and their fold (her legs' band) [D]
+    turn: 1.35, turnMax: 3,                  // a swing's length over its nearest pass by the hip (flat at 2.5 m/s: 1.33 at most); its time up to 3x [D]
+    dragTau: 0.025 };                        // a foot let go at its leg's limit eased onto the circle it is dragged on (s) [D]
   const BODY = {
     sag: 3,                // cm of the static sag on four legs at mass0 (the legs' stiffness; more legs up, more) [D]
     omega: 16, zeta: 0.55, // the body on its legs at mass0, size 1 (rad/s): ~2.5 Hz, a little overshoot [D]
     mass0: 195,
-    pitchOmega: 9, nod: 0.7, // nose up per m/s^2 of acceleration (deg) [D]
+    pitchOmega: 9, nod: 1.5, // nose up per m/s^2 of acceleration (deg) [D]
     sway: 0.6, swayOmega: 7, swayMax: 0.12, // the crawl's shift toward its support (share, rad/s, of the reach) [D]
+    // (the body's dynamics, the user 2026-12-17: livelier, quicker, not jerky) [D]
+    bob: 1.2, bobPitch: 1.2, bobMax: 2.5, // a touchdown's dip (cm, at size 1) and its end's roll (deg) per m/s, up to bobMax m/s
+    bobRise: 0.4,                        // the dip's share of its time going down (min-jerk down, then up); all at once 3 cm at most
+    crouch: 4, lean: 3, postV: [1, 2.5], // lower (cm) and leaning into the way (deg), eased in from postV[0] to postV[1] m/s; where the way goes on straight
+    inert: 1.5, inertMax: 5, inertOmega: 8, inertZeta: 0.6, // along the body (cm per m/s^2 of the keys' acceleration, the most cm): held back starting, on over its feet stopping, and back
+    antic: 4, anticTau: 0.15, anticNear: 6, // crouched (cm) before the way rises ahead, through a filter (s); risen up to anticNear u ahead: its body on it, let go
     faceOmega: 9,
     gearTurn: 0.5, gearTau: 0.15 }; // the clockwork's main gear: turns per gait cycle; the lag of its speed (s) [D]
   // the legs; fx: +1 at the body's +x end; sz: +1 right (near the viewer)
@@ -132,8 +148,9 @@
       // (the robot's height: the knees' tops or the body's; its width: the feet's span with a step's room)
       height: Math.max(kneeH, rideH + Hb / 2), width: 2 * (footX + 0.12 * reachH),
       mass: d.mass, stepMax: GAIT.stepMax * reachH,
-      // the cradle on top for her in the symbiosis (model, cm): its centre on the body's top and its half sizes
-      cradle: { c: [0, Hb / 2, 0], hl: 0.28 * L, hw: 0.35 * W },
+      // the cradle on top for her in the symbiosis (model, cm): its centre on the front block's top and its half sizes
+      // (LOOK)
+      cradle: { c: LOOK.cradle.c.map(v => v * s), hl: LOOK.cradle.hl * s, hw: LOOK.cradle.hw * s },
       radii: { hip: 6.4 * s, femur: [5.6 * s, 4.4 * s], knee: 6.6 * s, cap: 2.8 * s, sleeve: [4.6 * s, 4 * s], shank: [3.2 * s, 2.4 * s],
         ankle: 3.4 * s, claw: [1.7 * s, 0.8 * s], clawLen: 8 * s } };
   }
@@ -220,7 +237,7 @@
       // stance further on: a hind foot put up a stair's step under its hip folded 8 cm past its limit)
       if (hipT && Math.pow(h.q[0] + h.nrm[0] * ank - hipT[0], 2) + Math.pow(h.q[1] + h.nrm[1] * ank - hipT[1], 2) < dF2) return dh;
       // (on its leg's side of the hip: slid on past a stair's step, a hind foot was put 35 cm before its hip)
-      const hs = hipT || hip; if ((h.q[0] - hs[0]) * out[0] + (h.q[1] - hs[1]) * out[1] < -FOOT.side * reachOf(rig)) return false;
+      const hs = hipT || hip; if ((h.q[0] - hs[0]) * out[0] + (h.q[1] - hs[1]) * out[1] < -FOOT.side * reachOf(rig) && dot2(h.nrm, out) < 0.5) return false;
       const c = Math.hypot(h.q[0] - p[0], h.q[1] - p[1]);
       if (c < bc && (!sight || clear(hip, h.q))) { bc = c; best = { q: h.q, nrm: h.nrm }; }
       return true;
@@ -242,20 +259,26 @@
     { const d = [p[0] - hip[0], p[1] - hip[1]], L = Math.hypot(d[0], d[1]) || 1, u = [d[0] / L, d[1] / L], r = SF.ray(solid, hip, u, L);
       if (r != null && r > 0.5) take([hip[0] + u[0] * r, hip[1] + u[1] * r], [-u[0], -u[1]], true); }
     if (best) return best;
-    { const rho = clamp(Math.hypot(p[0] - hip[0], p[1] - hip[1]), Rn + 0.5, R2 - 0.5), dn = [-nB[0], -nB[1]];
-      const sg = out[0] * dn[1] - out[1] * dn[0] >= 0 ? 1 : -1, a0 = Math.atan2(out[1], out[0]) - sg * FOOT.arcUp * D2R;
+    // (round the arc at the place's distance from the hip; none there, at the leg's reach: up a thin plate's 80 cm end,
+    // the body risen past its top, the top lay 28 u from the front hips - in their reach, past the arc's 20 u: no footing,
+    // the front feet held up in the air, the body let go after 0.5 s)
+    const rho0 = clamp(Math.hypot(p[0] - hip[0], p[1] - hip[1]), Rn + 0.5, R2 - 0.5), dn = [-nB[0], -nB[1]];
+    const sg = out[0] * dn[1] - out[1] * dn[0] >= 0 ? 1 : -1, a0 = Math.atan2(out[1], out[0]) - sg * FOOT.arcUp * D2R;
+    for (const rho of rho0 < R2 - 2 ? [rho0, R2 - 0.5] : [rho0]) {
       const h = SF.arc(solid, hip, rho, a0, sg * FOOT.arcSweep * D2R, FOOT.arcStep * D2R);
-      if (h) take(h.q, [-h.d[0], -h.d[1]], false); }
+      if (h) take(h.q, [-h.d[0], -h.d[1]], false);
+      if (best) break; }
     return best;
   }
 
   // ---- the body on its legs (DRIVE): the keys' way within `latch` (cos) of the body's own; at least `keep` legs reach
   // their footholds; the body follows its feet's fit through a critically damped spring of `fitOmega` (rad/s, at mass0);
-  // let go: no grip for `noGrip` s, pushed off at `letGoV` u/s [D]
+  // let go: no grip for `noGrip` s, pushed off at `letGoV` u/s; held on again at `catchV` u/s along the surface at most [D]
   // raised over an edge by `raise` of the ride height at most, `raiseT` s before it gets there, at `raiseW` u/s per u
   // still to rise through a filter of `raiseTau` s; slowing `brake` times as hard as it speeds up, to `creep` of its
-  // speed at the way's end
-  const DRIVE = { latch: 0.38, keep: 2, fitOmega: 14, noGrip: 0.3, letGoV: 3, raise: 0.8, raiseT: 0.15, raiseW: 10, raiseTau: 0.05, brake: 2, creep: 0.3 };
+  // speed at the way's end; hanging (its normal's down component from hang[0] to hang[1]) no faster than `hangV` u/s [D]
+  const DRIVE = { latch: 0.38, keep: 2, fitOmega: 14, noGrip: 0.3, letGoV: 3, raise: 0.8, raiseT: 0.15, raiseW: 10, raiseTau: 0.05, brake: 2, creep: 0.3, catchV: 25,
+    hang: [0.2, 0.7], hangV: 30 };
   // the way ahead: the ghost's step (u), the most steps; driven along its tangent `look` u on; a step moving the ghost
   // less than `stall` of it ends the way [D]
   const WAY = { ds: 2, steps: 24, look: 3, stall: 0.3 };
@@ -323,8 +346,8 @@
     const { P, lift } = Rock.actor.project.projector(inp.px || 0, inp.py != null ? inp.py : 0.4);
     const s0 = st.start || [inp.x || 0, inp.y || 0, 0], a = s0[2], pos = [s0[0], s0[1], 0], R = Rbody(a), { n } = frame(a);
     Object.assign(st, { init: true, pb: [s0[0], s0[1]], pv: [0, 0], vC: [0, 0], v: [0, 0], bh: 0, bhv: 0, pitch: a, pitchV: 0, pitchT: a,
-      sx: 0, sxV: 0, sz: 0, szV: 0, facing: st.dir < 0 ? -180 : 0, facingV: 0, offT: 0, air: false, phi: 0, vF: 0, aF: 0, dir: st.dir || 1, t: 0,
-      gear: 0, gearW: 0, lastPos: null, keys: '', latch: null, noGrip: 0, running: false, contacts: [] });
+      sx: 0, sxV: 0, sz: 0, szV: 0, facing: st.dir < 0 ? -180 : 0, facingV: 0, offT: 0, air: false, phi: 0, vK: 0, aK: 0, dir: st.dir || 1, t: 0,
+      gear: 0, gearW: 0, lastPos: null, keys: '', latch: null, noGrip: 0, running: false, contacts: [], ix: 0, ixV: 0, antic: 0 });
     st.feet = rig.legs.map(leg => {
       const w = toWorld(pos, R, leg.neutral), t0 = frame(a).t, fh = foothold(rig, inp, P(w), P(toWorld(pos, R, leg.hip)), n, dzOf(leg), [t0[0] * leg.fx, t0[1] * leg.fx]);
       return fh ? { mode: 'stance', q: fh.q, pos: lift(fh.q, w[2]), nq: fh.nrm, an: fh.nrm.slice(), u: 0, lastLift: -1, grip: 1, w: 1 }
@@ -392,11 +415,15 @@
         });
         if (dst.length < DRIVE.keep) { w.end = s; break; }
         const fp = fitPose(rig, Rock.actor.math.fit2(src, dst, wt), [nx / dst.length, ny / dst.length], gs.pitch, pb1), p0 = gs.pb;
-        gs.pb = [pb1[0] + fp.corr[0], pb1[1] + fp.corr[1]]; gs.pitch = fp.a;
+        // (its fit's correction no more than a step: where the footholds switched from one surface to another - a
+        // trapdoor's edge, the ceiling beyond - the ghost jumped 5 u to and fro, the way zigzagged, and the body driven
+        // along it went off the ceiling, fell)
+        { const cc = Math.hypot(fp.corr[0], fp.corr[1]), kc = cc > ds ? ds / cc : 1; gs.pb = [pb1[0] + fp.corr[0] * kc, pb1[1] + fp.corr[1] * kc]; }
+        gs.pitch = fp.a;
         { const e = clearUp(rig, solid, gs.pb, gs.pitch, DRIVE.raise * rig.rideH * S), n = frame(gs.pitch).n; if (e) { gs.pb[0] += n[0] * e; gs.pb[1] += n[1] * e; } }
         collide(rig, gs, solid);
         const m = Math.hypot(gs.pb[0] - p0[0], gs.pb[1] - p0[1]);
-        if (k > 0 && m < WAY.stall * ds) { w.end = s; break; }
+        if (k > 0 && m < WAY.stall * ds) { w.end = s; w.wedged = true; break; }
         s += m;
         w.pts.push(Object.assign(ghost(gs.pb.slice(), gs.pitch), { s }));
       }
@@ -416,7 +443,13 @@
     // ---- the keys' drive: along the body's way ahead (up a wall's foot as the ghost rises onto it: it drove its case
     // into the foot of the wall straight ahead, its front feet already up the wall, its roll behind them), slowing
     // toward its end - from where it would still stop braking at `aB` (sqrt(2 aB s)); as the keys point
-    let want = [0, 0], capped = false;
+    let want = [0, 0], capped = false, anticT = 0, postT = 1;
+    // (stuck: pushed by the keys at half their speed or more, the body going on the drive's way - before the level turns
+    // it aside - at under a quarter of it for 0.2 s (sliding down an overhang's slope it went, not on): its feet aimed as if it went
+    // at it, a stride on, the way it is pushed. Wedged by its case's corner in a hollow under an overhang, the feet aimed
+    // where it stood, it stood 1.4 s)
+    const stalled = cl && (st.stallT || 0) > 0.2;
+    let spW = sp;   // (the keys' speed, under a ceiling its walk's)
     if (cl) {
       want = st.latch ? [tB0[0] * st.latch * sp, tB0[1] * st.latch * sp] : [c[0] * sp, c[1] * sp];
       if (st.latch && !st.air) {
@@ -426,28 +459,47 @@
         // body, out over the edge, its feet pulling it round: along the way, down the face, its case's back end was
         // driven into the edge, 6.6 s stuck there)
         const wd = wayDir(); if (wd && dot2(wd, nB0) > 0) want = [wd[0] * sp, wd[1] * sp];
+        // (how far the way rises off the body's surface ahead - in half a second, 4 u at least: the crouch before it; and
+        // how far it rises within `anticNear`: the body on its rise already - the crouch let go, the body up with it
+        // (squash, then stretch). Held on the way up a wall, the hind legs folded under the lowered hips as they swung
+        // past them: their knees whipped 1.5x as hard. Its speed's posture only where the way goes on straight: leaning
+        // into it, its nose met the top of a wall it went over at 2 m/s)
+        { const P = way.pts, tl = [tB0[0] * st.latch, tB0[1] * st.latch], sL = 0.5 * v0 + 4; let up = 0, upN = 0, bend = 0;
+          for (let k = 1; k + 1 < P.length && P[k].s <= sL; k++) { const d = [P[k + 1].pb[0] - P[k].pb[0], P[k + 1].pb[1] - P[k].pb[1]];
+            const r = Math.atan2(dot2(d, nB0), dot2(d, tl)); up = Math.max(up, r); bend = Math.max(bend, Math.abs(r)); if (P[k].s < BODY.anticNear) upN = Math.max(upN, r); }
+          anticT = BODY.antic * smooth(up / (Math.PI / 4)) * (1 - smooth(upN / (Math.PI / 12))) * Math.min(1, v0 / 25);
+          postT = 1 - smooth(bend / (Math.PI / 8)); }
         // (at `creep` of its speed at least: its legs' reach stops it - the way's end is the ghost's, its feet still held
         // it, round the end of a slab up onto its top: stopped there for good)
         if (way.end != null) { const vb = Math.sqrt(2 * aB * way.end), vc = Math.max(DRIVE.creep * sp, vb);
           if (vc < sp) want = [want[0] * vc / sp, want[1] * vc / sp]; capped = vb < 0.15 * sp; }
       }
+      // (hanging - its surface's up turned down, under a ceiling or an overhang: no faster than its walk with one foot
+      // up at a time, three always holding on (duty 0.7 at 1.3 m/s); trotting at 2.6 m/s under the attic's floor across
+      // its trapdoor, two feet held, one let go, it fell)
+      if (!st.air) { const hk = smooth((nB0[1] - DRIVE.hang[0]) / (DRIVE.hang[1] - DRIVE.hang[0])), wl = Math.hypot(want[0], want[1]);
+        spW = lerp(sp, Math.min(sp, DRIVE.hangV * Math.sqrt(rig.s)), hk); if (wl > spW) want = [want[0] * spW / wl, want[1] * spW / wl]; }
     }
     // (against the level - its case touching it: along it, at the same speed - toward a wall with its nose up, up the wall)
-    { const w0 = Math.hypot(want[0], want[1]);
+    { const w0 = Math.hypot(want[0], want[1]); st.spW = spW; st.wantU = w0 > 0.5 * spW ? [want[0] / w0, want[1] / w0] : null;
       for (const nc of st.contacts) { const k = dot2(want, nc); if (k < 0) want = [want[0] - nc[0] * k, want[1] - nc[1] * k]; }
       const w1 = Math.hypot(want[0], want[1]); if (w1 > 0.15 * w0) want = [want[0] * w0 / w1, want[1] * w0 / w1];
       // (pushed and not going: into the level, held back by its legs' reach or stopped at its way's end - its feet look
       // for holds that way)
-      st.blocked = (w0 > 0 && (w1 <= 0.15 * w0 || st.clipped)) || capped; }
+      st.blocked = (w0 > 0 && (w1 <= 0.15 * w0 || st.clipped)) || capped || stalled; }
     st.contacts = []; st.clipped = false; st.want = want.slice();
     // (where the feet aim: along the way at the speed it goes - stopped at its end, still ahead to it)
     const vAim = cl ? (capped ? sp : Math.hypot(want[0], want[1])) : 0;
     if (!st.air) { const wl = Math.hypot(want[0], want[1]), dx = want[0] - st.vC[0], dy = want[1] - st.vC[1], dl = Math.hypot(dx, dy);
       const am = (wl < Math.hypot(st.vC[0], st.vC[1]) ? aB : accel) * dt;
       if (dl > am) { st.vC[0] += dx / dl * am; st.vC[1] += dy / dl * am; } else st.vC = want.slice(); }
-    // (the speed along the body - its nod -, the leading end; the gait by the whole speed)
+    // (the keys' own speed - started and stopped by them, at its acceleration and braking - and its rate along the body,
+    // through 0.1 s: the body's nod and shift follow it. Not the drive's: slowed toward its way's end over the top of a
+    // face, its body carried on over its feet, its legs reached less - its case held against the face's top 0.8 s)
+    { const dv = clamp((cl && !st.air ? sp : 0) - (st.vK || 0), -aB * dt, accel * dt); st.vK = (st.vK || 0) + dv;
+      if (dt > 0) st.aK = (st.aK || 0) + ((st.dir || 1) * dv / dt - (st.aK || 0)) * (1 - Math.exp(-dt / 0.1)); }
+    // (the speed along the body: the leading end; the gait by the whole speed)
     const vAl = dot2(st.vC, tB0);
-    if (dt > 0) { const v0 = st.vF; st.vF += (vAl - st.vF) * (1 - Math.exp(-dt / 0.08)); st.aF += ((st.vF - v0) / dt - st.aF) * (1 - Math.exp(-dt / 0.1)); }
     if (Math.abs(vAl) > 2) st.dir = Math.sign(vAl);
     const vS = st.air ? 0 : Math.hypot(st.vC[0], st.vC[1]), v = vS / 25, gp = gaitParams(rig, v, { swing: inp.swing, step: inp.step }), moving = v > 0.03;
 
@@ -463,13 +515,19 @@
     if (!st.air && st.offT > 0.05) { st.air = true; st.v = st.vC.slice(); }
     let impact = 0;
     if (st.air && st.noGrip <= 0 && (nStance() >= DRIVE.keep || rest)) {
-      // (held on again: caught by the legs' spring at the speed into the surface; the speed along it kept, slowing)
+      // (held on again: caught by the legs' spring at the speed into the surface; the speed along it kept up to `catchV` -
+      // its feet came down where they met the level, not stepped for the speed: on at 3 m/s its legs were at their
+      // limit in 0.1 s, let go, it held on again, 9 s along a floor; along its roll in the air, 33 m/s once)
       st.air = false; impact = Math.max(0, -dot2(st.v, nB0)); const k = dot2(st.v, nB0);
-      st.vC = [st.v[0] - nB0[0] * k, st.v[1] - nB0[1] * k]; st.pv = [0, 0]; st.latch = null;
+      st.vC = [st.v[0] - nB0[0] * k, st.v[1] - nB0[1] * k]; st.pv = [0, 0];
+      // (its way along the body taken again from the keys - kept where they point across it: held on again down a
+      // wall's face, the right key held, taken anew it drove the body off the wall, 13 s creeping, then a fall)
+      if (!st.latch || (cl && Math.abs(dot2(c, tB0)) >= DRIVE.latch)) st.latch = null;
+      { const vl = Math.hypot(st.vC[0], st.vC[1]), vm = Math.min(sp, DRIVE.catchV * Math.sqrt(rig.s)); if (vl > vm) st.vC = [st.vC[0] * vm / vl, st.vC[1] * vm / vl]; }
     }
 
     // ---- the body
-    const legPos = (pb, a) => { const f = frame(a); return [pb[0] + f.n[0] * st.bh + f.t[0] * st.sx, pb[1] + f.n[1] * st.bh + f.t[1] * st.sx, st.sz]; };
+    const legPos = (pb, a) => { const f = frame(a), x = st.sx + (st.ix || 0), h = st.bh - (st.bob || 0); return [pb[0] + f.n[0] * h + f.t[0] * x, pb[1] + f.n[1] * h + f.t[1] * x, st.sz]; };
     if (st.air) {
       // falling: the game's gravity, a little steering, turning upright; its case out of the level
       st.v[1] = Math.min(inp.maxFall || 1e9, st.v[1] + (inp.g || 0) * dt);
@@ -477,7 +535,7 @@
       const n = Math.max(1, Math.ceil(Math.hypot(st.v[0], st.v[1]) * dt / 0.5));
       for (let k = 0; k < n; k++) { st.pb[0] += st.v[0] * dt / n; st.pb[1] += st.v[1] * dt / n; collide(rig, st, solid); }
       st.pitchT += wrapPi(-st.pitchT);
-      st.vC = [0, 0]; st.pv = [0, 0]; st.rv = 0;
+      st.vC = [0, 0]; st.pv = [0, 0]; st.rv = 0; st.stallT = 0;
     } else {
       // walking: the drive, no further than `keep` legs still reach their footholds - over no footing ahead (an edge,
       // the air) the body stops over its last support, the feet ahead reaching for some
@@ -494,6 +552,7 @@
         ss.sort((x, y) => y - x);
         return ss.length >= DRIVE.keep ? ss[DRIVE.keep - 1] : 1;
       };
+      const pbW = st.pb.slice();
       let d = [st.vC[0] * dt, st.vC[1] * dt];
       { const s = reachS(d);
         d = [d[0] * s, d[1] * s];
@@ -539,6 +598,7 @@
       } else st.rv = 0;
       collide(rig, st, solid);
       if (way) way.off = Math.hypot(st.pb[0] - way.pb0[0], st.pb[1] - way.pb0[1]);
+      if (dt > 0) st.stallT = cl && st.wantU && dot2([st.pb[0] - pbW[0], st.pb[1] - pbW[1]], st.wantU) < 0.25 * (st.spW || sp) * dt ? (st.stallT || 0) + dt : 0;
     }
 
     // ---- the body's springs: sagging along its up as legs leave the surface (heavier, more), caught on holding on,
@@ -546,19 +606,47 @@
     let nLoad = 0;
     feet.forEach(F => { if (F.mode === 'stance') nLoad += 1; else if (F.mode === 'swing') nLoad += 1 - smooth(F.u / 0.15) * (1 - smooth((F.u - 0.85) / 0.15)); });
     const sag = st.air ? 0 : BODY.sag * rig.s * (rig.mass / BODY.mass0) * (4 / Math.max(1.5, nLoad) - 1);
+    // (THE BODY'S DYNAMICS - the user, 2026-12-17: livelier and quicker, not jerky; it glided as on a rail, its own
+    // acceleration 6 m/s^2 at the 99th percentile at every speed. The legs as springs loaded in turn: each touchdown a
+    // dip of the body, down and up again over half the stance (min-jerk), deeper the faster it came down - the
+    // spring-mass leg, Blickhan 1989 - and at the leg's end of the body, its roll rocking (not through the body's
+    // springs: at ~2.5 Hz they kept 15 % of the crawl's ~7 Hz touchdowns, the body as before); lower and leaning into its way
+    // at speed; along the body held back as the keys start it and carried on over its feet as they stop it, then back
+    // (follow-through - Lasseter 1987), its roll nodding with it; crouched before the way rises ahead (anticipation). The
+    // shift and the dip only as drawn - the case's place, its collisions and the way are the fit's; the legs reach for
+    // the body as drawn, and the drive's clip by their reach takes it in)
+    // (over half the stance as it was at the touchdown: by the stance now, it hurried as the body braked - a step in the
+    // dip's speed, 3x the body's 99th percentile at 1/10x)
+    let dip = 0, dipP = 0;
+    feet.forEach((F, i) => { if (F.td == null) return; const u = (st.t - F.td) / F.tdT; if (u <= 0 || u >= 1) return;
+      const p = ease.hump(u, BODY.bobRise, 1 - BODY.bobRise) * Math.min(F.tdV / 25, BODY.bobMax); dip += p; dipP -= rig.legs[i].fx * p; });
+    // (saturated smoothly: cut at bobMax, two feet down at once at 2 m/s kinked the dip - 289 m/s^2 at 1/10x, 36 at 1x)
+    // (the weight on the legs: all of it on a floor, half on a wall, none hanging from a ceiling - there the legs pull)
+    const wG = 0.5 + 0.5 * Math.cos(st.pitch);
+    st.bob = wG * BODY.bob * BODY.bobMax * Math.tanh(dip / BODY.bobMax) * rig.s * S; st.bobRoll = wG * BODY.bobPitch * BODY.bobMax * Math.tanh(dipP / BODY.bobMax) * D2R;
+    const kA = 1 - Math.exp(-dt / BODY.anticTau);
+    st.postK = (st.postK == null ? 1 : st.postK) + (postT - (st.postK == null ? 1 : st.postK)) * kA;
+    const post = st.air ? 0 : st.postK * smooth((vS / 25 - BODY.postV[0]) / (BODY.postV[1] - BODY.postV[0]));
+    st.antic = (st.antic || 0) + ((st.air ? 0 : anticT) - (st.antic || 0)) * kA;
+    const down = (BODY.crouch * post + st.antic) * rig.s * S;
     // (held on after a fall: caught at the speed of the same drop under real gravity)
     if (impact > 0) st.bhv -= impact * Math.sqrt(G * 25 / Math.max(G * 25, inp.g || 2200));
-    [st.bh, st.bhv] = spring(st.bh, st.bhv, -sag * S, BODY.omega * mK, st.air ? 0.9 : BODY.zeta, dt);
-    const nod = st.air ? 0 : clamp(BODY.nod * st.aF / 25, -8, 8) * D2R;
+    [st.bh, st.bhv] = spring(st.bh, st.bhv, -sag * S - down, BODY.omega * mK, st.air ? 0.9 : BODY.zeta, dt);
+    // (the nod and the shift by the keys' acceleration, saturated smoothly - cut, they kinked as the body braked)
+    const nod = st.air ? 0 : (8 * Math.tanh(BODY.nod * st.aK / 25 / 8) - st.dir * BODY.lean * post) * D2R;
     [st.pitch, st.pitchV] = spring(st.pitch, st.pitchV, st.pitchT + nod, BODY.pitchOmega * mK, 0.75, dt);
+    { const im = BODY.inertMax * rig.s * S, ixT = st.air ? 0 : im * Math.tanh(-BODY.inert * rig.s * S * st.aK / 25 / im);
+      [st.ix, st.ixV] = spring(st.ix || 0, st.ixV || 0, ixT, BODY.inertOmega * mK, BODY.inertZeta, dt); }
     // the way it faces (deg, 0: its +x end, -180: its -x end; through the viewer): the eyes at the body's ends cross-fade by it
     const faceT = st.dir < 0 ? -180 : 0;
     [st.facing, st.facingV] = spring(st.facing, st.facingV, faceT, BODY.faceOmega, 1, dt);
     if (Math.abs(st.facing - faceT) < 0.05 && Math.abs(st.facingV) < 0.5) st.facing = faceT;
 
     // ---- the clock (places as drawn: a foot's contact and its neutral place, along the surface it stands on)
-    let { n: nB, t: tB } = frame(st.pitch);
-    let pos = legPos(st.pb, st.pitch), R = Rbody(st.pitch);
+    // (as drawn: its roll with the touchdowns' rocking)
+    const pitchD = st.pitch + (st.bobRoll || 0);
+    let { n: nB, t: tB } = frame(pitchD);
+    let pos = legPos(st.pb, pitchD), R = Rbody(pitchD);
     const NW = rig.legs.map(leg => drawn(toWorld(pos, R, leg.neutral)));
     const offs = offsets(gp.lag, st.dir), tol = GAIT.tol * rig.reachH * S;
     const errs = feet.map((F, i) => F.mode === 'stance' ? Math.abs((F.q[0] - NW[i][0]) * -F.nq[1] + (F.q[1] - NW[i][1]) * F.nq[0]) : 0);
@@ -593,7 +681,7 @@
     if (st.air) { tx = 0; tz = 0; }
     [st.sx, st.sxV] = spring(st.sx, st.sxV, tx, BODY.swayOmega * mK, 1, dt);
     [st.sz, st.szV] = spring(st.sz, st.szV, tz, BODY.swayOmega * mK, 1, dt);
-    pos = legPos(st.pb, st.pitch);
+    pos = legPos(st.pb, pitchD);
     const hipW = rig.legs.map(leg => toWorld(pos, R, leg.hip));
     // (the body's velocity: a foot meeting the level in the air stands only if its leg will reach it `letGo` on)
     const vB = dt > 0 && st.lastPos ? V.scale(V.sub(pos, st.lastPos), 1 / dt) : [0, 0, 0];
@@ -622,20 +710,34 @@
     const aim = (i, tLeft, keep) => {
       // (where the keys want it: blocked, its feet look for holds that way - up into a chimney from under it)
       wayAhead();
-      const tr = travel(vS, vAim, tLeft), leg = rig.legs[i], gM = wayAt(way.off + tr.s + halfStance(tr.v)), gT = wayAt(way.off + tr.s);
+      const tr = travel(stalled ? vAim : vS, vAim, tLeft), leg = rig.legs[i], sM = tr.s + halfStance(tr.v);
+      let gM = wayAt(way.off + sM), gT = wayAt(way.off + tr.s);
+      // (stuck where its way ends with the ghost wedged as the body - not where the footing ends: straight on the drive's
+      // way, as it stands; at a slab's end, slowing to its way's end, it stepped on over the edge, fell)
+      if (stalled && st.wantU && way.wedged && way.end - way.off < sM) {
+        const gS = s => ghost([st.pb[0] + st.wantU[0] * s, st.pb[1] + st.wantU[1] * s], st.pitch); gM = gS(sM); gT = gS(tr.s); }
       const hT = drawn(toWorld(gT.p3, gT.R, leg.hip)), hM = drawn(toWorld(gM.p3, gM.R, leg.hip)), out = [gM.t[0] * leg.fx, gM.t[1] * leg.fx];
       let fh = foothold(rig, inp, drawn(toWorld(gM.p3, gM.R, leg.neutral)), hM, gM.n, dzOf(leg), out, hT);
       if (keep) { const kq = drawn(keep);
         if (!fh || Math.hypot(fh.q[0] - kq[0], fh.q[1] - kq[1]) > GAIT.jump * rig.reachH * S) {
           const kh = foothold(rig, inp, kq, hM, gM.n, dzOf(leg), out, hT);
           if (kh && Math.hypot(kh.q[0] - kq[0], kh.q[1] - kq[1]) < 1) fh = kh; } }
-      return fh ? { q: fh.q, nrm: fh.nrm, z: zL[i], none: false } : { none: true };
+      return fh ? { q: fh.q, nrm: fh.nrm, z: zL[i], none: false, g: gT } : { none: true };
     };
     // a leg near its limits: the ankle nearer the hip than the folded leg reaches, or nearly as far as the stretched one
     const Dlim = (i, p, an, far) => { const F = feet[i], d = V.len(V.sub(ankleW(p || F.pos, an || F.an), hipW[i])) / S; return (!far && d < Math.abs(rig.f - rig.t) + 6) || d > 0.95 * (rig.f + rig.t); };
     const startSwing = (i, T, a) => {
       const F = feet[i];
       Object.assign(F, { mode: 'swing', u: 0, T, from: F.pos.slice(), nFrom: F.an.slice(), to: lift(a.q, a.z), nTo: a.nrm.slice(), H: null, lastLift: st.t, pend: null, snap: null, da: null });
+      // (no quicker round its hip than a swing on flat ground at 2.5 m/s: its way from the hip - from where it stands to
+      // where it lands, the body's then - turns at the rate of its length over its nearest pass by the hip; a longer
+      // time where that is more, `turnMax` times at most. In the same 0.15 s a re-aimed swing from a floor to the face
+      // over it, 2.4 m past its hip, whipped the knee round at 13 800 m/s^2 at 1/4x)
+      { const leg = rig.legs[i], m0 = V.sub(toModel(pos, R, ankleW(F.from, F.nFrom)), leg.hip), g = a.g || { p3: pos, R };
+        const m1 = V.sub(toModel(g.p3, g.R, ankleW(F.to, F.nTo)), leg.hip);
+        const dm = V.sub(m1, m0), dd = V.dot(dm, dm), u = dd > 1e-9 ? clamp(-V.dot(m0, dm) / dd, 0, 1) : 0, dmin = V.len(V.madd(m0, dm, u));
+        F.sweep = Math.sqrt(dd) / Math.max(dmin, 1); F.len = V.len(V.sub(F.to, F.from)) / S;
+        F.T = T * clamp(F.sweep / GAIT.turn, 1, GAIT.turnMax); }
       F.aimF = F.to.slice(); F.nAimF = F.nTo.slice();
       // (the surfaces facing opposite ways - a thin plate's underside and top: round the end nearer the middle between
       // the two places, the way out of the level there; none there, over the body's up)
@@ -654,7 +756,10 @@
     const hold = 0.95 * reachOf(rig), inside = q => { const d = drawn(q); return !!solid && solid(d[0] + nB[0] * 0.3, d[1] + nB[1] * 0.3); };
     const dragTo = (i, p) => {
       const F = feet[i], h = hipW[i], a = ankleW(p, F.an), d = V.len(V.sub(a, h));
-      if (d <= hold && !inside(p)) return { p, free: false };
+      // (its leg no longer stretched - the body come back over it: free, it reaches out and steps; kept there, a foot
+      // dragged off a wall as the body fell stood on the floor under the hip, never stepping - two feet holding, the
+      // body let go of a floor again and again at 3 m/s, 4 s in the air along it)
+      if (d <= hold && !inside(p)) return { p, free: d < 0.85 * hold };
       const dz = a[2] - h[2], rho = Math.sqrt(Math.max(1e-6, hold * hold - dz * dz)), ang = Math.atan2(a[1] - h[1], a[0] - h[0]);
       const on = th => [h[0] + rho * Math.cos(th) - F.an[0] * rig.ankle * S, h[1] + rho * Math.sin(th) - F.an[1] * rig.ankle * S, p[2]];
       const q = on(ang);
@@ -671,14 +776,19 @@
     // a foot in the air reaches out below its hip (`airReach`), in the body's frame; one that meets the level stands
     // there - where its drawn point meets the profile -, or at its leg's limit is dragged; let go, it does not hold on
     const airFoot = i => {
-      const F = feet[i], leg = rig.legs[i];
+      const F = feet[i], leg = rig.legs[i], p0 = F.pos.slice(), kD = 1 - Math.exp(-dt / GAIT.dragTau);
       // (let go standing: dragged if its leg is stretched - folded, it reaches down)
       if (F.mode !== 'air') { F.probe = false; F.drag = F.mode === 'stance' && V.len(V.sub(ankleW(F.pos, F.an), hipW[i])) > 0.9 * hold; F.fromM = F.drawnM || toModel(pos, R, F.pos); F.mode = 'air'; F.ta = 0; }
       F.ta += dt;
       if (F.drag) {
-        const r = dragTo(i, F.pos); F.pos = r.p;
-        // (pulled clear of the level: it goes on with the body, reaching down)
-        if (r.free) { F.drag = false; F.fromM = toModel(pos, R, F.pos); F.ta = 0; }
+        // (eased there, through a first-order filter - and from where it was as it meets the level, dragged: let go on a
+        // leg stretched to 99 %, the foot was put on the circle of `hold` at once - 7 cm in a frame, its knee 38 000 m/s^2
+        // at 1/10x)
+        const r = dragTo(i, F.pos); F.pos = V.lerp(F.pos, r.p, kD);
+        // (pulled clear of the level - and there, but for the filter's lag: let go at once, it met the level where it
+        // was, dragged again, to and fro in every frame, its leg stretched past its reach - the body let go of the
+        // floor): it goes on with the body, reaching down
+        if (r.free && V.len(V.sub(F.pos, r.p)) < 0.5 + 1.5 * V.len(vB) * GAIT.dragTau) { F.drag = false; F.fromM = toModel(pos, R, F.pos); F.ta = 0; }
         return;
       }
       const am = [leg.neutral[0], leg.neutral[1] - GAIT.airReach * rig.rideH, leg.neutral[2]];
@@ -694,7 +804,7 @@
       F.pos = lift(ex.q, w[2]);
       if (st.noGrip > 0) return;
       // (folded is fine: falling onto it, the body is lifted off by the legs as they stand)
-      if (!Dlim(i, F.pos, ex.nrm, true) && !Dlim(i, ahead(F.pos), ex.nrm, true)) { F.mode = 'stance'; F.q = ex.q; F.nq = ex.nrm; F.an = ex.nrm.slice(); } else { F.drag = true; F.pos = dragTo(i, F.pos).p; }
+      if (!Dlim(i, F.pos, ex.nrm, true) && !Dlim(i, ahead(F.pos), ex.nrm, true)) { F.mode = 'stance'; F.q = ex.q; F.nq = ex.nrm; F.an = ex.nrm.slice(); } else { F.drag = true; F.pos = V.lerp(p0, dragTo(i, F.pos).p, kD); }
     };
     const swingT = () => gp.Tsw;
     if (st.air) {
@@ -782,7 +892,7 @@
         // stepped the foot 8 cm)
         { const o = outOfFold(i, F.pos, F.an), w = smooth(F.u / 0.15) * smooth((1 - F.u) / 0.15);
           F.pos = V.madd(F.pos, o, w); }
-        if (F.u >= 1) { F.pos = F.to.slice(); F.mode = 'stance'; F.q = drawn(F.pos); F.nq = F.nTo.slice(); }
+        if (F.u >= 1) { F.pos = F.to.slice(); F.mode = 'stance'; F.q = drawn(F.pos); F.nq = F.nTo.slice(); F.td = st.t; F.tdV = vS; F.tdT = clamp(0.5 * gp.Tst, 0.15, 0.3); }
       }
     }
 
@@ -806,8 +916,10 @@
       const base = [h[0] + ux * rig.c, h[1], h[2] + uz * rig.c], Dmin = Math.abs(rig.f - rig.t) + 1, Dmax = (rig.f + rig.t) * 0.999;
       // (the femur and the tibia: the shared two-bone reach, Rock.actor.ik.reach; the knee bent up in the leg's plane - its
       // pole the reach turned 90 deg up there, so it stays on the outer side as the foot passes under the hip)
+      // (softly to its limits, within `GAIT.soft` cm of them: a swing lifting its foot off a ceiling past the leg's length
+      // straightened it at once, and its knee came back in a frame - 3600 m/s^2 at 1/4x)
       const r = ux * (fm[0] - base[0]) + uz * (fm[2] - base[2]), dy = fm[1] - base[1];
-      const ik = Rock.actor.ik.reach(base, fm, rig.f, rig.t, [-dy * ux, r, -dy * uz], { dmin: Dmin, dmax: Dmax, poleIfNone: () => [ux, 0, uz] });
+      const ik = Rock.actor.ik.reach(base, fm, rig.f, rig.t, [-dy * ux, r, -dy * uz], { dmin: Dmin, dmax: Dmax, soft: GAIT.soft * rig.s, poleIfNone: () => [ux, 0, uz] });
       const knee = ik.knee, ank = ik.end, D = ik.dist;
       const ankle = toWorld(pos, R, ank), foot = [ankle[0] - F.an[0] * rig.ankle * S, ankle[1] - F.an[1] * rig.ankle * S, ankle[2]];
       // (where the foot was drawn, in the body's frame: a foot let go in the air starts from there)
@@ -817,17 +929,43 @@
     });
     // (the way ahead, as the feet were aimed by it this step - for the playground's overlay; held keys: every step)
     if (!st.air && cl) wayAhead();
-    st.pose = { pos, R, pitch: st.pitch, facing: st.facing, gear: st.gear, legs, gp, air: st.air, attached: !st.air,
+    st.pose = { pos, R, pitch: pitchD, facing: st.facing, gear: st.gear, gearW: st.gearW, t: st.t, legs, gp, air: st.air, attached: !st.air,
       speed: st.air ? Math.hypot(st.v[0], st.v[1]) : vS, seat: toWorld(pos, R, rig.cradle.c),
       way: way ? way.pts.map(g => ({ p: g.pb.slice(), a: g.a })) : null };
     return st.pose;
   }
 
   // ---- drawing: parts for Rock.render.actor.draw, in depth order (Rock.actor.project.depthOrder)
-  // RIOT ROOTS (the user, 2026-12-15): a compact clockwork - its gears in sight, a blue energy core -, patinated bronze,
-  // worn steel and brass; simple geometric shapes, no textures. The case's middle is open on top: her cradle.
+  // RIOT ROOTS (the user, 2026-12-15): clockwork of patinated bronze, worn steel and brass; simple geometric shapes, no
+  // textures. THE BODY (the user, 2026-12-17): ruled by a round, glowing blue energy core; several big gears turning;
+  // nothing symmetric. The core is held between a heavy bronze block at its +x end (the big eye, her cradle on top) and
+  // a smaller steel one at the other (a small lamp, an exhaust); a big gear on the near side of each block, a pinion
+  // meshing with the front one, a crown gear behind the core. All of it inside the outline the old case was drawn with
+  // (its top and bottom faces seen obliquely), so the case's collision outline and the motion are unchanged.
   const PALETTE = { patina: '#6b7759', bronze: '#9a6a3a', brass: '#c4a14c', steel: '#8b9094', steelDark: '#4e5459', iron: '#25221e',
-    core: '#38a6ff', coreHot: '#d2f0ff', lampOff: '#2c3a44', lampOn: '#8fd8ff', outline: 'rgba(14,12,10,0.8)' };
+    core: '#38a6ff', coreHot: '#e4f7ff', coreDeep: '#0b3a8a', lampOff: '#2c3a44', lampOn: '#8fd8ff', outline: 'rgba(14,12,10,0.8)' };
+  // model cm at size 1 (X to the +x end, Y up, Z to the near side):
+  //   core: the centre and radius; front / rear: the blocks, convex side profiles [x, y] over the depth -zw..zw;
+  //   exhaust: out of the rear block's end, up and back; gears: centre (in its plane z), module m, teeth N, spokes (0: a
+  //   plate with holes), colour, turns per turn of the main gear (drive) - or meshing with gear `mesh`, at `at` deg round
+  //   it; eyes: P at the +x end, N at the other; cradle: on the front block's top; rings: the energy in the core - radius
+  //   (of the core's), tilt (deg), turns per s (w0) and per gait cycle (w1), phase (rad); glow: its pulse (Hz, depth) and
+  //   how much brighter it runs (at `speed` gait cycles per s)
+  const LOOK = {
+    core: { c: [-3, 1, 0], r: 15 },
+    front: { prof: [[5, -4], [9, -11], [30, -11], [37, -4], [36, 3], [28, 10], [10, 10]], zw: 15 },
+    rear: { prof: [[-16, -8], [-31, -9], [-37, -3], [-36, 4], [-29, 8], [-17, 6]], zw: 14 },
+    exhaust: { a: [-34, 4, -5], b: [-41, 14, -5], r: 2.4 },
+    gears: [
+      { id: 'gearCrown', c: [-9, 4, -16], m: 2, N: 14, spokes: 5, col: 'brass', drive: -0.7 },
+      { id: 'gearCrown2', mesh: 'gearCrown', at: 14, m: 2, N: 8, spokes: 0, col: 'steel' },
+      { id: 'gearFront', c: [20, -0.4, 16.5], m: 1.8, N: 12, spokes: 4, col: 'steel', drive: 1 },
+      { id: 'gearRear', c: [-24, 0.4, 16], m: 1.8, N: 10, spokes: 3, col: 'bronze', drive: -1.2, ph: 0.3 },
+      { id: 'gearPinion', mesh: 'gearRear', at: 75, m: 1.8, N: 8, spokes: 0, col: 'brass' }],
+    eyes: { P: { c: [37.5, -0.5, 7], r: 4.2 }, N: { c: [-37.2, 1.5, 6], r: 2.6 } },
+    cradle: { c: [19, 10, 0], hl: 8, hw: 12 },
+    rings: [{ r: 0.74, tilt: 62, w0: 0.21, w1: 0.45, ph: 0 }, { r: 0.56, tilt: -48, w0: -0.33, w1: -0.7, ph: 2 }],
+    glow: { hz: 0.55, depth: 0.07, run: 0.3, speed: 2.5 } };
   const rgbOf = h => [1, 3, 5].map(o => parseInt(h.slice(o, o + 2), 16));
   const mixHex = (a, b, t) => { const A = rgbOf(a), B = rgbOf(b);
     return '#' + A.map((v, i) => Math.round(lerp(v, B[i], clamp(t, 0, 1))).toString(16).padStart(2, '0')).join(''); };
@@ -835,64 +973,109 @@
   // radius rp turned by th (module 2 rp / N: gears of one module mesh) - [u, v] points
   const squircle = (a, b, n) => Array.from({ length: n }, (_, i) => { const t = 2 * Math.PI * i / n, c = Math.cos(t), s = Math.sin(t);
     return [a * Math.sign(c) * Math.sqrt(Math.abs(c)), b * Math.sign(s) * Math.sqrt(Math.abs(s))]; });
-  const circle = (r, n) => Array.from({ length: n || 18 }, (_, i) => { const t = 2 * Math.PI * i / (n || 18); return [r * Math.cos(t), r * Math.sin(t)]; });
+  const circle = (r, n, cx, cy) => Array.from({ length: n || 18 }, (_, i) => { const t = 2 * Math.PI * i / (n || 18); return [(cx || 0) + r * Math.cos(t), (cy || 0) + r * Math.sin(t)]; });
   const gearPts = (N, rp, th) => { const m = 2 * rp / N, p = 2 * Math.PI / N, ro = rp + 0.9 * m, rr = rp - m, out = [];
     for (let j = 0; j < N; j++) { const a = th + j * p;
       for (const [r, da] of [[rr, -0.32], [ro, -0.14], [ro, 0.14], [rr, 0.32]]) out.push([r * Math.cos(a + da * p), r * Math.sin(a + da * p)]); }
     return out; };
-  // the clockwork's gears on the near side (model cm): the main one's pitch radius, teeth, the side ones'
-  const gearSet = rig => { const rc = Math.min(0.66 * rig.Hb / 2, 0.24 * rig.L / 2), Nc = 12, Ns = 8; return { rc, Nc, Ns, rs: rc * Ns / Nc }; };
+  // a gear as layers of [u, v] rings: the toothed rim round its spokes and hub (or a plate with five holes), the axle's
+  // cap. Every ring runs the same way round, so overlapping pieces of one layer add up (nonzero); the rim's hole by evenodd
+  const gearLayers = (N, rp, th, spokes) => {
+    const m = 2 * rp / N, rim = gearPts(N, rp, th), axle = [{ rings: [circle(0.13 * rp + 0.5, 12)], col: 'steelDark' }];
+    if (!spokes) {
+      const holes = Array.from({ length: 5 }, (_, k) => { const a = th + 2 * Math.PI * k / 5; return circle(0.17 * rp, 12, 0.56 * rp * Math.cos(a), 0.56 * rp * Math.sin(a)); });
+      return [{ rings: [rim].concat(holes), evenodd: true }].concat(axle);
+    }
+    const ri = rp - 1.25 * m - 0.12 * rp, rh = 0.3 * rp, w0 = 0.12 * rp, w1 = 0.07 * rp, sp = [];
+    for (let k = 0; k < spokes; k++) {
+      const a = th + (k + 0.5) * 2 * Math.PI / spokes, e = [Math.cos(a), Math.sin(a)], q = (r, w) => [r * e[0] - w * e[1], r * e[1] + w * e[0]];
+      sp.push([q(0.6 * rh, -w0), q(ri + 0.4 * m, -w1), q(ri + 0.4 * m, w1), q(0.6 * rh, w0)]);
+    }
+    return [{ rings: [rim, circle(ri, 32)], evenodd: true }, { rings: sp.concat([circle(rh, 16)]) }].concat(axle);
+  };
 
   function project(rig, pose, opts) {
     opts = opts || {};
     const px = opts.px != null ? opts.px : 0, py = opts.py != null ? opts.py : 0.4, z0 = 0;
-    const { P, toViewer } = Rock.actor.project.projector(px, py, z0);
+    const { P, toViewer, sphere } = Rock.actor.project.projector(px, py, z0), hullOf = Rock.actor.project.hull;
     const { pos, R } = pose, W = m => toWorld(pos, R, m), PW = m => P(W(m)), parts = [], fixed = {};
     const cap = (id, a3, b3, ra, rb, col, extra) => parts.push(Object.assign({ id, type: 'capsule', a3, b3, ra: ra * S, rb: rb * S, col }, extra));
     const fix = (a, b) => { fixed[a + '|' + b] = 1; };   // a drawn before b
-    const L2 = rig.L / 2, W2 = rig.W / 2, H2 = rig.Hb / 2, ch = 0.2 * Math.min(rig.L, rig.W), bev = 0.12 * rig.Hb;
-    const oct = (hl, hw, c, y) => [[hl, y, hw - c], [hl - c, y, hw], [-hl + c, y, hw], [-hl, y, hw - c], [-hl, y, -hw + c], [-hl + c, y, -hw], [hl - c, y, -hw], [hl, y, -hw + c]];
-    const top = V.dot(Q.rotate(R, [0, 1, 0]), toViewer) > 0.02, side = V.dot(Q.rotate(R, [0, 0, 1]), toViewer) > 0.02;
+    const s = rig.s, sc = v => v.map(x => x * s), t = pose.t || 0, gear = pose.gear || 0;
+    const top = V.dot(Q.rotate(R, [0, 1, 0]), toViewer) > 0.02;
 
-    // ---- the case: a low chamfered prism, its bottom edge bevelled (patinated bronze)
-    const polys = [Rock.actor.project.hull(oct(L2, W2, ch, H2).concat(oct(L2, W2, ch, -H2 + bev), oct(L2 - bev, W2 - bev, ch - 0.4 * bev, -H2)).map(PW))];
-    const cols = ['patina'];
+    // ---- the blocks: convex side profiles over their depth - the outline (with the top or the bottom face seen
+    // obliquely) and the near face; their axis along the body for the depth order
+    const block = (id, B, cols) => {
+      const zw = B.zw * s, pr = B.prof.map(sc), near = pr.map(([x, y]) => PW([x, y, zw])), far = pr.map(([x, y]) => PW([x, y, -zw]));
+      const xs = pr.map(q => q[0]), ys = pr.map(q => q[1]), hh = (Math.max(...ys) - Math.min(...ys)) / 2, ym = Math.min(...ys) + hh;
+      parts.push({ id, type: 'hulls', polys: [hullOf(near.concat(far)), near], cols, a3: W([Math.min(...xs) + hh, ym, 0]), b3: W([Math.max(...xs) - hh, ym, 0]),
+        ra: hh * S, rb: hh * S, gr: hh * S });
+    };
+    block('rear', LOOK.rear, ['steelDark', 'steel']);
+    block('front', LOOK.front, ['bronze', 'patina']);
+    // (the exhaust out of the rear block's end, its lip; its root inside the block)
+    const E = LOOK.exhaust, ea = W(sc(E.a)), eb = W(sc(E.b));
+    cap('exhaust', ea, eb, E.r * s, 0.9 * E.r * s, 'steel'); cap('exhaustLip', V.lerp(ea, eb, 0.86), eb, 1.3 * E.r * s, 1.3 * E.r * s, 'brass');
+    fix('exhaust', 'rear'); fix('exhaust', 'exhaustLip');
+    // (her cradle on the front block's top: a brass rim round the dark well)
     if (top) {
-      // (the lid, worn bronze; in its middle her cradle: a brass rim, the dark well, the core's light at its far side)
-      const cr = rig.cradle, onTop = (pts, dz) => pts.map(([u, v]) => PW([u, H2, v + (dz || 0)]));
-      polys.push(oct(L2, W2, ch, H2).map(PW)); cols.push('bronze');
-      polys.push(onTop(squircle(cr.hl * 1.14, cr.hw * 1.16, 28))); cols.push('brass');
-      polys.push(onTop(squircle(cr.hl, cr.hw, 28))); cols.push('iron');
-      polys.push(onTop(squircle(0.42 * cr.hl, 0.28 * cr.hw, 20), -0.5 * cr.hw)); cols.push('core');
-    }
-    if (side) { polys.push(squircle(0.64 * L2, 0.8 * H2, 28).map(([u, v]) => PW([u, v, W2]))); cols.push('iron'); }   // (the gear bay)
-    const gr = Math.max(rig.W, rig.Hb) / 2 * S;
-    parts.push({ id: 'body', type: 'hulls', polys, cols, a3: W([L2, 0, 0]), b3: W([-L2, 0, 0]), ra: gr, rb: gr, gr });
-
-    // ---- the clockwork in its bay: the main gear (brass) with the core at its hub, a steel gear either side meshing with
-    // it, turned by the gait's clock
-    if (side) {
-      const { rc, Nc, Ns, rs } = gearSet(rig), dc = rc + rs, zf = W2 + 0.3, ps = 2 * Math.PI / Ns;
-      const thc = -2 * Math.PI * BODY.gearTurn * (pose.gear || 0);
-      const onSide = (pts, cx) => pts.map(([u, v]) => PW([cx + u, v, zf]));
-      const gear = (id, cx, gp, gc, ro) => { const c = W([cx, 0, zf]);
-        parts.push({ id, type: 'hulls', polys: gp, cols: gc, a3: c, b3: c, ra: ro * S, rb: ro * S, gr: ro * S }); fix('body', id); };
-      gear('gearC', 0, [onSide(gearPts(Nc, rc, thc), 0), onSide(circle(0.56 * rc), 0), onSide(circle(0.24 * rc, 12), 0)], ['brass', 'core', 'coreHot'], rc * (1 + 1.8 / Nc));
-      // (meshing: where the main gear has a tooth toward a side gear, the side gear has a gap)
-      [0, Math.PI].forEach((al, k) => {
-        const ths = al + Math.PI + 0.5 * ps - (Nc / Ns) * (thc - al), cx = dc * Math.cos(al);
-        gear('gear' + k, cx, [onSide(gearPts(Ns, rs, ths), cx), onSide(circle(0.32 * rs, 12), cx)], ['steel', 'steelDark'], rs * (1 + 1.8 / Ns));
-        fix('gear' + k, 'gearC');
-      });
+      const C = LOOK.cradle, cc = sc(C.c), on = pts => pts.map(([u, v]) => PW([cc[0] + u, cc[1], cc[2] + v]));
+      parts.push({ id: 'cradle', type: 'hulls', polys: [on(squircle(1.14 * C.hl * s, 1.16 * C.hw * s, 28)), on(squircle(C.hl * s, C.hw * s, 28))], cols: ['brass', 'iron'],
+        a3: W([cc[0] - C.hl * s, cc[1], 0]), b3: W([cc[0] + C.hl * s, cc[1], 0]), ra: C.hw * S * s, rb: C.hw * S * s, gr: C.hw * S * s });
+      fix('front', 'cradle');
     }
 
-    // ---- the eyes: a sensor dome at either end of the lid, the one toward the way it faces lit (cross-faded as it turns)
-    const kP = (1 + Math.cos((pose.facing || 0) * D2R)) / 2, re = 0.15 * rig.Hb;
-    for (const [e, id] of [[1, 'P'], [-1, 'N']]) {
-      const x = e * 0.78 * L2;
-      cap('eyeBase' + id, W([x - re, H2, 0]), W([x + re, H2, 0]), 0.38 * re, 0.38 * re, 'brass');
-      cap('eye' + id, W([x, H2 + 0.3 * re, 0]), W([x, H2 + 0.3 * re, 0]), re, re, 'lens' + id);
-      fix('body', 'eyeBase' + id); fix('body', 'eye' + id); fix('eyeBase' + id, 'eye' + id);
+    // ---- the core: a sphere (its drawn outline: an ellipse), set in a dark socket between the blocks; the energy in it
+    // two rings turning about its up, quicker as it goes (the far halves dimmer); brighter as it goes, a slow pulse
+    const K = LOOK.core, kc = sc(K.c), rc = K.r * s, cW = W(kc), sp = sphere(cW, rc * S), gl = LOOK.glow;
+    const ell = (o, n) => Array.from({ length: n }, (_, i) => { const a = 2 * Math.PI * i / n, u = o.a * Math.cos(a), v = o.b * Math.sin(a);
+      return [o.c[0] + u * Math.cos(o.ang) - v * Math.sin(o.ang), o.c[1] + u * Math.sin(o.ang) + v * Math.cos(o.ang)]; });
+    const so = sphere(cW, (rc + 1.6 * s) * S);
+    parts.push({ id: 'socket', type: 'shape', layers: [{ rings: [ell(so, 40)], col: 'iron' }], a3: cW, b3: cW, ra: so.a, rb: so.a, gr: so.a });
+    const arcs = [];
+    for (const g of LOOK.rings) {
+      const ph = 2 * Math.PI * (g.w0 * t + g.w1 * gear) + g.ph, tl = g.tilt * D2R, rr = g.r * rc;
+      const u1 = [Math.cos(ph), 0, -Math.sin(ph)], u2 = [Math.sin(tl) * Math.sin(ph), Math.cos(tl), Math.sin(tl) * Math.cos(ph)];
+      let run = null;
+      for (let i = 0; i <= 40; i++) {
+        const a = 2 * Math.PI * i / 40, o = V.add(V.scale(u1, rr * Math.cos(a)), V.scale(u2, rr * Math.sin(a))), q = PW(V.add(kc, o));
+        const near = V.dot(Q.rotate(R, o), toViewer) > 0;
+        if (!run || run.near !== near) { if (run) run.pts.push(q); run = { near, pts: [q], a: near ? 0.8 : 0.28, w: (near ? 1.4 : 0.8) * s * S }; arcs.push(run); }
+        else run.pts.push(q);
+      }
+    }
+    const glow = 1 + gl.depth * Math.sin(2 * Math.PI * gl.hz * t) + gl.run * clamp(Math.abs(pose.gearW || 0) / gl.speed, 0, 1);
+    parts.push({ id: 'core', type: 'orb', a3: cW, b3: cW, ra: sp.a, rb: sp.a, c: sp.c, rx: sp.a, ry: sp.b, ang: sp.ang,
+      col: 'core', hot: 'coreHot', deep: 'coreDeep', glow, arcs });
+    fix('front', 'socket'); fix('rear', 'socket'); fix('socket', 'core'); fix('cradle', 'core');
+
+    // ---- the gears, turned by the gait's clock (signed by the way it goes): the main one (drive 1) half a turn a cycle;
+    // a meshing one opposite it, by the ratio of their teeth, its gap where the other has a tooth
+    const th0 = -2 * Math.PI * BODY.gearTurn * gear, gs = {};
+    for (const G of LOOK.gears) {
+      const rp = G.m * G.N / 2 * s;
+      let c, th;
+      if (G.mesh) {
+        const H = gs[G.mesh], al = G.at * D2R;
+        c = [H.c[0] + (H.rp + rp) * Math.cos(al), H.c[1] + (H.rp + rp) * Math.sin(al), H.c[2]];
+        th = al + Math.PI + Math.PI / G.N - (H.N / G.N) * (H.th - al);
+      } else { c = sc(G.c); th = th0 * G.drive + (G.ph || 0); }
+      gs[G.id] = { c, rp, th, N: G.N };
+      const ro = rp + 0.9 * G.m * s, gW = W(c);
+      parts.push({ id: G.id, type: 'shape', a3: gW, b3: gW, ra: ro * S, rb: ro * S, gr: ro * S,
+        layers: gearLayers(G.N, rp, th, G.spokes).map(Ly => ({ rings: Ly.rings.map(r => r.map(([u, v]) => PW([c[0] + u, c[1] + v, c[2]]))), col: Ly.col || G.col, evenodd: Ly.evenodd })) });
+      if (c[2] < 0) for (const id of ['front', 'rear', 'socket', 'core', 'exhaust']) fix(G.id, id);
+      else for (const id of ['front', 'rear', 'socket', 'core', 'cradle']) fix(id, G.id);
+    }
+
+    // ---- the eyes: the big lens at the +x end, the small lamp at the other, the one the way it goes lit (cross-faded
+    // as it turns), each in a brass collar
+    const kP = (1 + Math.cos((pose.facing || 0) * D2R)) / 2;
+    for (const [id, e, blk] of [['P', 1, 'front'], ['N', -1, 'rear']]) {
+      const Y = LOOK.eyes[id], c = sc(Y.c), r = Y.r * s, b = W([c[0] - e * 0.8 * r, c[1], c[2]]);
+      cap('eyeBase' + id, b, b, 1.3 * r, 1.3 * r, 'brass'); cap('eye' + id, W(c), W(c), r, r, 'lens' + id);
+      fix(blk, 'eyeBase' + id); fix('eyeBase' + id, 'eye' + id);
     }
 
     // ---- the legs: a brass hip housing, the bronze femur, the brass knee hub and its axle, the tibia - a bronze sleeve
